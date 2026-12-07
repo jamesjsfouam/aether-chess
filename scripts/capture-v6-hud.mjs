@@ -26,7 +26,7 @@ async function main() {
     }
 
     await page.getByRole('button', { name: /Iniciar partida/i }).first().click({ force: true, noWaitAfter: true });
-    await page.waitForTimeout(5500);
+    await page.waitForTimeout(9500);
 
     const { data: b64_3 } = await cdp.send('Page.captureScreenshot', { format: 'png' });
     const out3 = path.join(OUT_DIR, 'v6-03-escudo-perk-bloqueando-captura.png');
