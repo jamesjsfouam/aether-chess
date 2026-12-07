@@ -421,46 +421,132 @@ export class PieceAnimationController {
     }, () => { geometry.dispose(); material.dispose(); });
   }
 
-  private area(at: BoardPoint, color: number, affected: BoardPoint[]) {
-    const projection = new THREE.Mesh(new THREE.ConeGeometry(1.22, 1.8, 6, 1, true), glow(color, 0.35));
-    projection.position.set(at.x, 1.03, at.z);
-    this.surface(projection, 0.62, (t) => {
-      projection.rotation.y = t * Math.PI;
-      projection.scale.setScalar(0.68 + t * 0.62);
-      projection.material.opacity = 0.36 * Math.sin(Math.PI * t);
+  private singularity(at: BoardPoint, color: number, affected: BoardPoint[]) {
+    const group = new THREE.Group();
+    group.position.set(at.x, 0.55, at.z);
+    const coreGeo = new THREE.SphereGeometry(0.28, 20, 16);
+    const coreMat = new THREE.MeshBasicMaterial({ color: 0x050811, transparent: true, opacity: 0.92 });
+    const core = new THREE.Mesh(coreGeo, coreMat);
+    const ringGeo = new THREE.TorusGeometry(0.56, 0.035, 10, 32);
+    const ringMat = glow(color, 0.85);
+    const r1 = new THREE.Mesh(ringGeo, ringMat);
+    const r2 = new THREE.Mesh(ringGeo, ringMat);
+    r1.rotation.x = Math.PI / 3;
+    r2.rotation.y = Math.PI / 3;
+    group.add(core, r1, r2);
+    this.effect(group, 0.68, (t) => {
+      const s = t < 0.7 ? 0.5 + t * 1.1 : Math.max(0.05, 1.27 * (1 - (t - 0.7) / 0.3));
+      group.scale.setScalar(s);
+      r1.rotation.z = t * Math.PI * 4;
+      r2.rotation.x = t * Math.PI * 3;
+      ringMat.opacity = 0.85 * Math.sin(Math.PI * t);
+    }, () => { coreGeo.dispose(); coreMat.dispose(); ringGeo.dispose(); ringMat.dispose(); });
+    for (const square of affected.length ? affected : [at]) this.shockwaveRing(square, color, 0.95, 0.12);
+  }
+
+  private radiantSlash(at: BoardPoint, color: number, affected: BoardPoint[]) {
+    const arcGeo = new THREE.RingGeometry(0.38, 1.18, 24, 1, 0, Math.PI);
+    const arcMat = glow(color, 0.88);
+    const arc = new THREE.Mesh(arcGeo, arcMat);
+    arc.rotation.x = -Math.PI / 2;
+    arc.position.set(at.x, 0.24, at.z);
+    this.surface(arc, 0.52, (t) => {
+      arc.rotation.z = t * Math.PI * 1.4;
+      arc.scale.setScalar(0.7 + t * 0.65);
+      arc.material.opacity = 0.88 * Math.sin(Math.PI * t);
     });
-    for (const square of affected.length ? affected : [at]) this.shockwaveRing(square, color, 1.05, 0.13);
+    for (const square of affected.length ? affected : [at]) this.shockwaveRing(square, color, 0.92, 0.08);
+  }
+
+  private risingPillars(at: BoardPoint, color: number) {
+    const group = new THREE.Group();
+    group.position.set(at.x, 0, at.z);
+    const pillarGeo = new THREE.BoxGeometry(0.14, 0.62, 0.14);
+    const pillarMat = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.45, roughness: 0.4 });
+    const pillars: THREE.Mesh[] = [];
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const m = new THREE.Mesh(pillarGeo, pillarMat);
+      m.position.set(Math.cos(a) * 0.42, -0.35, Math.sin(a) * 0.42);
+      group.add(m);
+      pillars.push(m);
+    }
+    this.effect(group, 0.72, (t) => {
+      const h = t < 0.3 ? t / 0.3 : t > 0.75 ? (1 - t) / 0.25 : 1;
+      for (const m of pillars) m.position.y = -0.35 + h * 0.62;
+    }, () => { pillarGeo.dispose(); pillarMat.dispose(); });
+  }
+
+  private synapticArc(from: BoardPoint, to: BoardPoint, color: number) {
+    const pts: THREE.Vector3[] = [];
+    const steps = 7;
+    for (let i = 0; i <= steps; i++) {
+      const f = i / steps;
+      const jitter = i === 0 || i === steps ? 0 : (i % 2 === 0 ? 0.16 : -0.16);
+      pts.push(new THREE.Vector3(
+        from.x + (to.x - from.x) * f + jitter,
+        0.58 + Math.sin(f * Math.PI) * 0.35,
+        from.z + (to.z - from.z) * f - jitter,
+      ));
+    }
+    const geo = new THREE.BufferGeometry().setFromPoints(pts);
+    const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.95 });
+    const line = new THREE.Line(geo, mat);
+    this.effect(line, 0.42, (t) => {
+      mat.opacity = 0.95 * (1 - t);
+    }, () => { geo.dispose(); mat.dispose(); });
+    this.shockwaveRing(to, color, 0.85, 0.06);
   }
 
   ability(type: VFXEventType, faction: FactionId, from: BoardPoint | undefined, to: BoardPoint, affected: BoardPoint[]) {
-    const color = COLORS[faction];
+    const color = faction === 'alien' ? VIOLET : COLORS[faction];
     switch (type) {
       case 'orbital_laser':
       case 'laser_fire':
       case 'laser_lock':
       case 'prism_refract':
-        if (from && type === 'prism_refract' && affected[0]) {
+        if (faction === 'alien' && from) {
+          this.synapticArc(from, to, VIOLET);
+        } else if (from && type === 'prism_refract' && affected[0]) {
           this.beam(from, affected[0], color, false);
           this.beam(affected[0], to, color, false);
         } else if (from) {
           this.beam(from, to, color, type === 'laser_lock');
+        } else {
+          // Ground-plane radar/EMP sweep (never generic vertical sky beam)
+          this.shockwaveRing(to, color, 1.1, 0);
         }
+        break;
+      case 'warp_jump':
+        if (from) this.portal(from, color, false);
+        this.portal(to, color, true);
+        this.shockwaveRing(to, color, 0.85, 0.15);
         break;
       case 'shield_bounce':
       case 'blessing':
+        if (faction === 'medieval') this.risingPillars(to, color);
         for (const square of affected.length ? affected : [to]) this.shield(square, color);
         break;
       case 'singularity_pulse':
+        this.singularity(to, COLORS.future, affected);
+        break;
       case 'dragon_breath':
-        this.area(to, color, affected);
+        this.radiantSlash(from ?? to, COLORS.medieval, affected);
         break;
       case 'call_to_arms':
+        this.risingPillars(to, color);
+        this.shockwaveRing(to, color, 0.88);
+        break;
       case 'parasite_mutation':
       case 'mind_control':
+        if (from) this.synapticArc(from, to, VIOLET);
+        else this.shockwaveRing(to, COLORS.alien, 0.82);
+        break;
       case 'spore_egg_plant':
       case 'spore_egg_hatch':
       case 'spore_egg_major_hatch':
-        this.shockwaveRing(to, color, 0.78);
+        this.particles(new THREE.Vector3(to.x, 0.12, to.z), 'alien', 'capture', 14);
+        this.shockwaveRing(to, COLORS.alien, 0.78);
         break;
     }
   }

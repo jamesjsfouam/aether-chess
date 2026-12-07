@@ -4,10 +4,12 @@
   :root {
     color-scheme: dark;
     font-variant-numeric: tabular-nums;
-    --surface-base: #090d16;
-    --surface-elevated: #1e2026;
-    --surface-inset: #13151a;
-    --bevel-top: rgba(255, 255, 255, 0.12);
+    --surface-base: #121417;
+    --surface-elevated: #1A1D23;
+    --surface-inset: #0e1013;
+    --border-hairline: rgba(255, 255, 255, 0.08);
+    --ivory-stone: #F2EFE9;
+    --bevel-top: rgba(255, 255, 255, 0.08);
   }
 
   html,

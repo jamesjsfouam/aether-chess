@@ -33,21 +33,43 @@ export const PromotionModal: React.FC<Props> = ({
       data-testid="promotion-modal"
       className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/82 backdrop-blur-md p-4"
     >
-      {/* Converging Luminous Transmutation Rings (Video 5 V09wOvcJJbM) */}
+      {/* Converging Luminous Transmutation Rings & Chains + 4 Orbiting Silhouettes */}
       <motion.div
         aria-hidden="true"
-        initial={{ scale: 1.8, opacity: 0 }}
-        animate={{ scale: 1, opacity: 0.55, rotate: 180 }}
+        initial={{ scale: 2.1, opacity: 0 }}
+        animate={{ scale: 1, opacity: 0.6, rotate: 180 }}
         transition={{ duration: 0.75, ease: 'easeOut' }}
-        className="pointer-events-none absolute h-[28rem] w-[28rem] rounded-full border border-sky-400/35 shadow-[0_0_80px_rgba(56,189,248,0.22)]"
+        className="pointer-events-none absolute h-[30rem] w-[30rem] rounded-full border border-dashed border-sky-400/45 shadow-[0_0_80px_rgba(56,189,248,0.22)]"
       />
       <motion.div
         aria-hidden="true"
         initial={{ scale: 0.4, opacity: 0.8 }}
         animate={{ scale: 1.25, opacity: 0.35, rotate: -120 }}
         transition={{ duration: 0.9, ease: 'easeOut' }}
-        className="pointer-events-none absolute h-[20rem] w-[20rem] rounded-full border border-amber-400/30"
+        className="pointer-events-none absolute h-[22rem] w-[22rem] rounded-full border border-amber-400/35"
       />
+      <motion.div
+        aria-hidden="true"
+        animate={{ rotate: 360 }}
+        transition={{ duration: 8, repeat: Infinity, ease: 'linear' }}
+        className="pointer-events-none absolute h-[34rem] w-[34rem]"
+      >
+        {(['q', 'r', 'b', 'n'] as PieceType[]).map((pt, idx) => {
+          const pos =
+            idx === 0
+              ? 'top-0 left-1/2 -translate-x-1/2'
+              : idx === 1
+              ? 'right-0 top-1/2 -translate-y-1/2'
+              : idx === 2
+              ? 'bottom-0 left-1/2 -translate-x-1/2'
+              : 'left-0 top-1/2 -translate-y-1/2';
+          return (
+            <div key={pt} className={`absolute ${pos} h-10 w-10 opacity-45`}>
+              <FactionPieceSVG type={pt} faction={faction} color="w" className="h-full w-full" />
+            </div>
+          );
+        })}
+      </motion.div>
 
       <motion.div
         initial={{ scale: 0.86, opacity: 0, y: 16 }}

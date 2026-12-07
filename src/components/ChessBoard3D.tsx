@@ -720,23 +720,11 @@ export const ChessBoard3D = memo(function ChessBoard3D({
       : undefined;
     const shards = new ShardExplosionSystem();
 
-    const beamGeo = new THREE.CylinderGeometry(0.16, 0.38, 10, 18);
-    const beamMat = new THREE.MeshBasicMaterial({
-      color: factionColor,
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const beam = new THREE.Mesh(beamGeo, beamMat);
-    beam.position.set(kx, 5, kz);
-    scene?.add(beam);
-
-    // Optional horizontal laser beam from attacker -> king for Bishop / Queen / Future
+    // Board-level attack vector (from attacker crest to defeated king — zero generic sky beam)
     const dx = kx - ax;
     const dz = kz - az;
     const dist = Math.max(0.25, Math.hypot(dx, dz));
-    const slashGeo = new THREE.CylinderGeometry(0.055, 0.085, dist, 12);
+    const slashGeo = new THREE.CylinderGeometry(0.045, 0.075, dist, 12);
     const slashMat = new THREE.MeshBasicMaterial({
       color: factionColor,
       transparent: true,
@@ -745,7 +733,7 @@ export const ChessBoard3D = memo(function ChessBoard3D({
       depthWrite: false,
     });
     const slashBeam = new THREE.Mesh(slashGeo, slashMat);
-    slashBeam.position.set((ax + kx) * 0.5, 0.55, (az + kz) * 0.5);
+    slashBeam.position.set((ax + kx) * 0.5, 0.68, (az + kz) * 0.5);
     slashBeam.quaternion.setFromUnitVectors(
       new THREE.Vector3(0, 1, 0),
       new THREE.Vector3(dx, 0, dz).normalize()
@@ -765,6 +753,17 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     ring.position.set(kx, 0.06, kz);
     scene?.add(ring);
 
+    // Optional Singularity / Sovereign sphere at impact (Queen / Future)
+    const orbGeo = new THREE.SphereGeometry(0.26, 16, 12);
+    const orbMat = new THREE.MeshBasicMaterial({
+      color: meta.faction === 'future' ? 0x050811 : factionColor,
+      transparent: true,
+      opacity: 0,
+    });
+    const orb = new THREE.Mesh(orbGeo, orbMat);
+    orb.position.set(kx, 0.52, kz);
+    scene?.add(orb);
+
     let shardRaf = 0;
     const tickShards = () => {
       if (scene) shards.update(scene);
@@ -774,45 +773,39 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     const tStrike = window.setTimeout(() => {
       if (attackerMesh) {
         if (meta.deliveringPiece === 'n') {
-          // Knight: high parabolic leap & slam
-          attackerMesh.position.set((ax + kx) * 0.5, 2.15, (az + kz) * 0.5);
+          attackerMesh.position.set((ax + kx) * 0.5, 2.25, (az + kz) * 0.5);
           window.setTimeout(() => {
             if (attackerMesh) attackerMesh.position.set(ax, 0, az);
           }, 420);
         } else if (meta.deliveringPiece === 'b') {
-          // Bishop: precision prism beam lock
-          slashMat.opacity = 0.92;
+          slashMat.opacity = 0.95;
           attackerMesh.rotation.y += Math.PI;
         } else if (meta.deliveringPiece === 'r') {
-          // Rook: heavy siege ram + screen tremor
-          attackerMesh.position.set((ax + kx) * 0.6, 0.04, (az + kz) * 0.6);
-          shakeRef.current = Math.max(shakeRef.current, 0.22);
+          attackerMesh.position.set((ax + kx) * 0.65, 0.04, (az + kz) * 0.65);
+          shakeRef.current = Math.max(shakeRef.current, 0.25);
           window.setTimeout(() => {
             if (attackerMesh) attackerMesh.position.set(ax, 0, az);
           }, 420);
         } else if (meta.deliveringPiece === 'q') {
-          // Queen: sovereign elevation + prism/nova beam
           attackerMesh.position.set(ax, 0.85, az);
           attackerMesh.rotation.y += Math.PI * 1.5;
           slashMat.opacity = 0.85;
+          orbMat.opacity = 0.9;
           window.setTimeout(() => {
             if (attackerMesh) attackerMesh.position.set(ax, 0, az);
           }, 520);
         } else if (meta.deliveringPiece === 'p') {
-          // Pawn: swift forward lunge + vertical ascendance
-          attackerMesh.position.set((ax + kx) * 0.55, 0.45, (az + kz) * 0.55);
+          attackerMesh.position.set((ax + kx) * 0.6, 0.35, (az + kz) * 0.6);
           window.setTimeout(() => {
             if (attackerMesh) attackerMesh.position.set(ax, 0, az);
           }, 360);
         } else {
-          // King: sovereign command shockwave
           attackerMesh.position.set(ax, 0.35, az);
           window.setTimeout(() => {
             if (attackerMesh) attackerMesh.position.set(ax, 0, az);
           }, 360);
         }
       }
-      beamMat.opacity = 0.88;
       ringMat.opacity = 0.92;
       ring.scale.set(2.4, 2.4, 1);
     }, 380);
@@ -825,7 +818,6 @@ export const ChessBoard3D = memo(function ChessBoard3D({
         decalSystemRef.current?.spawnDecal(scene, kx, kz, factionColor);
         shardRaf = requestAnimationFrame(tickShards);
       }
-      // Faction-specific Defeated King destruction/dissolution
       if (defeatedKingMesh) {
         if (meta.faction === 'future') {
           defeatedKingMesh.scale.setScalar(0.18);
@@ -838,8 +830,8 @@ export const ChessBoard3D = memo(function ChessBoard3D({
         }
       }
       ring.scale.set(4.5, 4.5, 1);
-      beamMat.opacity = 0.35;
       slashMat.opacity = 0.15;
+      orbMat.opacity = 0;
     }, 1250);
 
     const tDone = window.setTimeout(() => {
@@ -858,15 +850,15 @@ export const ChessBoard3D = memo(function ChessBoard3D({
       if (defeatedKingMesh) {
         defeatedKingMesh.scale.setScalar(1);
       }
-      scene?.remove(beam);
       scene?.remove(slashBeam);
       scene?.remove(ring);
-      beamGeo.dispose();
-      beamMat.dispose();
+      scene?.remove(orb);
       slashGeo.dispose();
       slashMat.dispose();
       ringGeo.dispose();
       ringMat.dispose();
+      orbGeo.dispose();
+      orbMat.dispose();
     };
   }, [checkmateCinematicActive, activeCheckmateMeta, displayBoard, onCheckmateCinematicComplete]);
 
@@ -951,34 +943,36 @@ export const ChessBoard3D = memo(function ChessBoard3D({
           if (action?.kind === 'promotion' && action.to?.row === r && action.to?.col === c) {
             controller.ability('blessing', p.faction, { x, z }, { x, z }, [{ x, z }]);
             const pColor = p.faction === 'future' ? 0x38bdf8 : p.faction === 'medieval' ? 0xf59e0b : p.faction === 'alien' ? 0x10b981 : 0xfbbf24;
-            const beamG = new THREE.CylinderGeometry(0.14, 0.34, 6.5, 16, 1, true);
-            const beamM = new THREE.MeshBasicMaterial({ color: pColor, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, depthWrite: false });
-            const pBeam = new THREE.Mesh(beamG, beamM);
-            pBeam.position.set(x, 3.25, z);
-            scene.add(pBeam);
-            const ringG = new THREE.TorusGeometry(0.46, 0.03, 10, 28);
-            const ringM = new THREE.MeshBasicMaterial({ color: pColor, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+            const ringG = new THREE.TorusGeometry(0.46, 0.035, 10, 28);
+            const ringM = new THREE.MeshBasicMaterial({ color: pColor, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
             const pRing = new THREE.Mesh(ringG, ringM);
             pRing.rotation.x = Math.PI / 2;
-            pRing.position.set(x, 0.35, z);
+            pRing.position.set(x, 0.18, z);
             scene.add(pRing);
+            const ring2M = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false });
+            const pRing2 = new THREE.Mesh(ringG, ring2M);
+            pRing2.rotation.x = Math.PI / 2;
+            pRing2.position.set(x, 0.55, z);
+            scene.add(pRing2);
             const startTs = performance.now();
             const tickPromo = (now: number) => {
               const t = Math.min(1, (now - startTs) / 900);
-              pBeam.scale.set(1 - t * 0.5, 1, 1 - t * 0.5);
-              beamM.opacity = 0.78 * (1 - t);
-              pRing.position.y = 0.35 + t * 1.4;
+              pRing.position.y = 0.18 + t * 1.4;
               pRing.rotation.z = t * Math.PI * 3;
-              ringM.opacity = 0.85 * (1 - t);
+              pRing.scale.setScalar(1 + t * 0.65);
+              ringM.opacity = 0.9 * (1 - t);
+              pRing2.position.y = 0.55 + t * 1.1;
+              pRing2.rotation.z = -t * Math.PI * 4;
+              pRing2.scale.setScalar(1.3 - t * 0.7);
+              ring2M.opacity = 0.75 * (1 - t);
               if (t < 1) {
                 requestAnimationFrame(tickPromo);
               } else {
-                scene.remove(pBeam);
                 scene.remove(pRing);
-                beamG.dispose();
-                beamM.dispose();
+                scene.remove(pRing2);
                 ringG.dispose();
                 ringM.dispose();
+                ring2M.dispose();
               }
             };
             requestAnimationFrame(tickPromo);

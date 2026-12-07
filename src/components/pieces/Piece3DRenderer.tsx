@@ -35,8 +35,8 @@ export const Piece3DRenderer: React.FC<Piece3DRendererProps> = ({
 
   const baseFilter =
     pieceColor === 'b'
-      ? 'drop-shadow(0 1px 0 rgba(2,6,23,0.92)) drop-shadow(0 -1px 0 rgba(2,6,23,0.85)) drop-shadow(1px 0 0 rgba(2,6,23,0.85)) drop-shadow(-1px 0 0 rgba(2,6,23,0.85)) drop-shadow(0 4px 5px rgba(0,0,0,0.42))'
-      : 'drop-shadow(0 3px 4px rgba(2,6,23,0.42))';
+      ? 'drop-shadow(0 0 1.5px rgba(226,232,240,0.65)) drop-shadow(0 3px 5px rgba(0,0,0,0.6))'
+      : 'drop-shadow(0 1px 0 rgba(2,6,23,0.85)) drop-shadow(0 -1px 0 rgba(2,6,23,0.75)) drop-shadow(1px 0 0 rgba(2,6,23,0.75)) drop-shadow(-1px 0 0 rgba(2,6,23,0.75)) drop-shadow(0 3px 4px rgba(2,6,23,0.45))';
 
   const filter = overpowered
     ? `${baseFilter} drop-shadow(0 0 3px rgba(234,179,8,0.75))`

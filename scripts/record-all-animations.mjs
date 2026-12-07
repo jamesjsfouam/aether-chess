@@ -52,13 +52,13 @@ function projectBoardSquare1080p(row, col) {
   const camY = dx * ux + dy * uy + dz * uz;
   const camZ = dx * fx + dy * fy + dz * fz;
 
-  const aspect = 1920 / 1080;
+  const aspect = 1520 / 1080;
   const tanHalfFov = Math.tan((42 * Math.PI) / 360);
   const ndcX = camX / (camZ * tanHalfFov * aspect);
   const ndcY = camY / (camZ * tanHalfFov);
 
   return {
-    x: (ndcX * 0.5 + 0.5) * 1920,
+    x: (ndcX * 0.5 + 0.5) * 1520,
     y: (-ndcY * 0.5 + 0.5) * 1080,
   };
 }
@@ -116,7 +116,7 @@ async function clickBoard3DSquare(page, row, col) {
 }
 
 // 1. Lobby & Animated Campaign
-await recordClip('01-lobby-y-campana-animada.webm', async (page) => {
+await recordClip('v3-01-lobby-y-campana.webm', async (page) => {
   await page.getByRole('button', { name: /Campaña narrativa/i }).click();
   await page.getByTestId('campaign-conduit-map').waitFor({ state: 'visible', timeout: 10000 });
   await page.waitForTimeout(1200);
@@ -126,25 +126,25 @@ await recordClip('01-lobby-y-campana-animada.webm', async (page) => {
   await page.waitForTimeout(2100);
 });
 
-// 2. MatchLoadingScreen & 3D Arena Entries
-await recordClip('02-carga-y-entradas-arenas-3d.webm', async (page) => {
+// 2. MatchLoadingScreen & 3D Arena Entries (no intermediate VS screen)
+await recordClip('v3-02-carga-y-entradas-arenas.webm', async (page) => {
   await page.getByRole('button', { name: /Duelo táctico vs IA/i }).click();
   await page.waitForTimeout(400);
   await page.getByRole('button', { name: /^Jugar$/i }).click();
   await page.waitForTimeout(3800);
-  await page.getByRole('button', { name: /Obsidiana/i }).click();
+  await page.getByTitle('Escenario: Obsidiana').click();
   await page.waitForTimeout(1800);
-  await page.getByRole('button', { name: /Nido Alien/i }).click();
+  await page.getByTitle('Escenario: Colmena').click();
   await page.waitForTimeout(1800);
-  await page.getByRole('button', { name: /Archivo Cuántico/i }).click();
+  await page.getByTitle('Escenario: Archivo').click();
   await page.waitForTimeout(1600);
 });
 
-// 3. 3D Piece Locomotion & Captures across Factions
-await recordClip('03-locomocion-y-capturas-3d-facciones.webm', async (page) => {
+// 3. Chess.com Pro HUD & 3D Piece Locomotion across Factions
+await recordClip('v3-03-hud-chesscom-y-piezas-3d.webm', async (page) => {
   await page.getByRole('button', { name: /Duelo táctico vs IA/i }).click();
   await page.waitForTimeout(300);
-  await page.locator('select').nth(1).selectOption('medieval');
+  await page.locator('select').nth(2).selectOption('medieval');
   await page.getByRole('button', { name: /^Jugar$/i }).click();
   await page.waitForTimeout(3800);
 
@@ -170,7 +170,7 @@ await recordClip('03-locomocion-y-capturas-3d-facciones.webm', async (page) => {
 });
 
 // 4. Active 3D Abilities & Boss Phase 2
-await recordClip('04-habilidades-activas-y-fase2-3d.webm', async (page) => {
+await recordClip('v3-04-18-habilidades-y-fase2.webm', async (page) => {
   await page.getByRole('button', { name: /Duelo táctico vs IA/i }).click();
   await page.waitForTimeout(300);
   await page.getByRole('button', { name: /^Jugar$/i }).click();
@@ -191,7 +191,7 @@ await recordClip('04-habilidades-activas-y-fase2-3d.webm', async (page) => {
   }
 
   // Open Armory & Trigger Boss Phase 2 Totem Overload
-  await page.getByRole('button', { name: /Facciones/i }).click();
+  await page.getByRole('button', { name: /^Menú$/i }).click();
   await page.waitForTimeout(400);
   await page.getByRole('button', { name: /Armero y archivo/i }).click();
   await page.waitForTimeout(400);
@@ -202,7 +202,7 @@ await recordClip('04-habilidades-activas-y-fase2-3d.webm', async (page) => {
 });
 
 // 5. Promotion & 3D Checkmate Executions (Future, Medieval, Alien)
-await recordClip('05-coronacion-y-jaque-mate-3d-tablero.webm', async (page) => {
+await recordClip('v3-05-coronacion-y-mate-3d-real.webm', async (page) => {
   await page.getByRole('button', { name: /Armero y archivo/i }).click();
   await page.waitForTimeout(350);
   await page.getByRole('button', { name: /Ejecuciones/i }).click();
@@ -229,7 +229,7 @@ await recordClip('05-coronacion-y-jaque-mate-3d-tablero.webm', async (page) => {
 });
 
 // 6. 2D Tactical Edits, Check, Promotion & Highlights Replay
-await recordClip('06-tablero-2d-edits-coronacion-y-mate.webm', async (page) => {
+await recordClip('v3-06-tablero-2d-edits-y-coronacion.webm', async (page) => {
   await page.getByRole('button', { name: /Duelo táctico vs IA/i }).click();
   await page.waitForTimeout(300);
   await page.getByRole('button', { name: /^Jugar$/i }).click();

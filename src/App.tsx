@@ -1009,11 +1009,9 @@ export function App() {
     setSfLatencyMs(null);
     setInSetup(false);
     setInTowerMap(false);
+    setShowVSScreen(false);
     if (viewMode !== '2d') {
       setIsMatchLoading(true);
-      setShowVSScreen(false);
-    } else {
-      setShowVSScreen(true);
     }
     soundEngine.startMusic();
   };
@@ -1116,11 +1114,9 @@ export function App() {
     setMateIn(null);
     setSfLatencyMs(null);
     setInSetup(false);
+    setShowVSScreen(false);
     if (viewMode !== '2d') {
       setIsMatchLoading(true);
-      setShowVSScreen(false);
-    } else {
-      setShowVSScreen(true);
     }
     try {
       if (!document.fullscreenElement) {
@@ -1692,7 +1688,7 @@ export function App() {
             arenaEnv={activeArena}
             onReady={() => {
               setIsMatchLoading(false);
-              setShowVSScreen(true);
+              setShowVSScreen(false);
             }}
           />
         )}
@@ -1711,7 +1707,7 @@ export function App() {
       )}
       {viewMode !== '2d' ? (
         <>
-          <div id="aether-board-stage" className="fixed inset-0 z-0 h-screen w-screen">
+          <div id="aether-board-stage" className="fixed inset-y-0 left-0 right-0 lg:right-[400px] z-0">
             <ChessBoard3D
               gameState={gameState}
               displayBoard={displayBoard}
@@ -1822,6 +1818,12 @@ export function App() {
             onActivateAbility={handleActivateAbility}
             onCancelAbility={handleCancelAbility}
             showBossPhase2Banner={showBossPhase2Banner}
+            moves={gameState.moveHistory}
+            viewPlyIndex={viewPlyIndex}
+            totalPlies={gameState.boardHistory.length - 1}
+            onNavigatePly={setViewPlyIndex}
+            capturedByWhite={gameState.capturedByWhite}
+            capturedByBlack={gameState.capturedByBlack}
           />
           )}
         </>
@@ -2117,7 +2119,7 @@ export function App() {
         </div>
 
         {/* Right Column: Unidad Seleccionada + Historial */}
-        <div className="flex w-full max-w-[680px] lg:w-[340px] shrink-0">
+        <div className="flex w-full max-w-[680px] lg:w-[400px] shrink-0">
           <RightSidebar
             moves={gameState.moveHistory}
             lastTacticalToast={settings.showComicPops ? comicPop : null}

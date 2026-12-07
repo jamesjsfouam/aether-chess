@@ -36,10 +36,14 @@ export const MatchLoadingScreen: React.FC<Props> = ({
 
   useEffect(() => {
     let active = true;
+    const updateProgress = (next: number) => {
+      if (!active) return;
+      setProgress((prev) => Math.max(prev, Math.min(100, next)));
+    };
     const finish = () => {
       if (!active || doneRef.current) return;
       doneRef.current = true;
-      setProgress(100);
+      updateProgress(100);
       setPhaseLabel('Arena compilada · Entrando al tablero');
       window.setTimeout(() => {
         if (active) onReadyRef.current();
@@ -58,17 +62,17 @@ export const MatchLoadingScreen: React.FC<Props> = ({
         const loadedScenes = await preloadMatchGlbScenes(factionsToLoad, (loaded, total) => {
           if (!active) return;
           const pct = Math.min(72, Math.round((loaded / Math.max(1, total)) * 68) + 8);
-          setProgress(pct);
+          updateProgress(pct);
         });
 
         if (!active) return;
         setPhaseLabel('Cargando mapa HDRI y compilando shaders...');
-        setProgress(82);
+        updateProgress(82);
 
         const hdrUrl = ARENA_HDRI_MAP[arenaEnv] ?? '/assets/hdri/studio_small_08_1k.hdr';
         await fetch(hdrUrl).catch(() => null);
         if (!active) return;
-        setProgress(92);
+        updateProgress(92);
 
         // Pre-compile WebGL shaders for loaded piece geometries to eliminate first-frame stutter
         try {
