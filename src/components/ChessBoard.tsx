@@ -579,12 +579,12 @@ export const ChessBoard: React.FC<Props> = ({
                   ABILITIES[piece.abilityId]?.kind === 'active' &&
                   (piece.usesRemaining === undefined || piece.usesRemaining > 0) && (
                     piece.cooldown > 0 ? (
-                      <div className="pointer-events-none absolute bottom-1 right-1 z-20 flex h-4 w-4 items-center justify-center rounded-full border border-amber-400/80 bg-[#090d16]/90 font-mono text-[9px] font-bold tabular-nums text-amber-300 shadow">
+                      <div className="pointer-events-none absolute top-1 right-1 z-20 flex h-4 w-4 items-center justify-center rounded-[2px] border border-amber-400/80 bg-[#090d16]/90 font-mono text-[9px] font-bold tabular-nums text-amber-300 shadow">
                         {piece.cooldown}
                       </div>
                     ) : (
                       <div
-                        className={`pointer-events-none absolute bottom-1 right-1 z-20 h-2 w-2 rounded-full ring-1 ring-[#090d16] shadow ${
+                        className={`pointer-events-none absolute top-1 right-1 z-20 h-2 w-2 rounded-full ring-1 ring-[#090d16] shadow ${
                           piece.faction === 'future'
                             ? 'bg-sky-400'
                             : piece.faction === 'medieval'

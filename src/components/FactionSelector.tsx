@@ -122,7 +122,7 @@ export function FactionSelector(props: Props) {
     },
     {
       title: 'Duelo vs IA',
-      subtitle: 'Combate inmediato con tu ejército',
+      subtitle: 'Combate táctico vs IA',
       icon: Swords,
       accent: '#C8963E',
       select: () => handleLaunchMode('stockfish'),
@@ -198,9 +198,9 @@ export function FactionSelector(props: Props) {
       {/* 100vw x 100vh 3D Mineral Studio Diorama */}
       <LobbyStage3D faction={backdrop} />
 
-      {/* Left Fixed Rail (280px in Hub; Figma Brand Book A-C / v1.1, z-20 always visible) */}
+      {/* Left Fixed Rail (280px in Hub; Figma Brand Book A-C / v1.1, z-30 always visible) */}
       <aside
-        className={`relative z-20 flex h-full flex-col border-r border-[#2A2F3A] bg-[#121417]/96 backdrop-blur-md transition-all duration-300 ${
+        className={`pointer-events-auto relative z-30 flex h-full flex-col border-r border-[#2A2F3A] bg-[#121417]/96 backdrop-blur-md transition-all duration-300 ${
           section === 'hub' ? 'w-full sm:w-[280px]' : 'w-full sm:w-[340px]'
         }`}
       >

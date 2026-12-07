@@ -326,7 +326,7 @@ export const Studio3DHud: React.FC<Props> = ({
                   key={preset}
                   onClick={() => onChangeCameraPreset(preset)}
                   className={`h-6 w-6 rounded-[2px] font-mono text-[11px] tabular-nums transition cursor-pointer ${
-                    cameraPreset === preset
+                    viewMode !== '2d' && cameraPreset === preset
                       ? 'bg-[#2B7FFF] text-white'
                       : 'text-[#94A3B8] hover:bg-[#1A1D23] hover:text-[#F4F1EA]'
                   }`}

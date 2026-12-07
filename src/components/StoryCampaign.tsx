@@ -171,14 +171,14 @@ export const StoryCampaign: React.FC<Props> = ({ cleared, onBack, onStart }) => 
                 <Target size={18} strokeWidth={1.75} className="shrink-0 text-[#94A3B8]" />
                 <div className="min-w-0 flex-1">
                   <div className="font-mono text-[10px] uppercase text-[#94A3B8]">Comandante Rival</div>
-                  <div className="truncate text-xs font-medium text-[#F4F1EA]">{mission.enemy}</div>
+                  <div className="text-xs font-medium leading-snug text-[#F4F1EA]">{mission.enemy}</div>
                 </div>
               </div>
               <div className="flex items-center gap-3 border-b border-[#2A2F3A] py-3">
                 <Shield size={18} strokeWidth={1.75} className="shrink-0 text-[#94A3B8]" />
                 <div className="min-w-0 flex-1">
                   <div className="font-mono text-[10px] uppercase text-[#94A3B8]">Unidad Desbloqueada</div>
-                  <div className="truncate text-xs font-medium text-[#F4F1EA]">
+                  <div className="text-xs font-medium leading-snug text-[#F4F1EA]">
                     {PIECE_LABELS[mission.unlockedRole]} · {mission.subtitle}
                   </div>
                 </div>
