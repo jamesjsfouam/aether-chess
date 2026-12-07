@@ -1,3 +1,4 @@
+import { TOWER_FLOOR_COUNT } from '../engine/campaign';
 import React from 'react';
 import { motion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, Check, Cpu, Crown } from 'lucide-react';
@@ -43,10 +44,10 @@ export const TowerMapScreen: React.FC<TowerMapScreenProps> = ({
   const activeNode = run.selectedNodeKind ?? 'standard';
   const currentFloorDef =
     TOWER_FLOORS.find((f) => f.floor === run.currentFloor) ?? TOWER_FLOORS[0];
-  const reversedFloors = [...TOWER_FLOORS].reverse();
+
 
   return (
-    <div className="relative flex min-h-screen w-full flex-col items-center justify-center px-4 py-6 sm:px-8">
+    <div className="fixed inset-0 flex w-full flex-col items-center overflow-y-auto px-4 py-6 sm:px-8">
       <div className="w-full max-w-5xl space-y-5">
         {/* Header */}
         <div className="hud-panel flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 px-6 py-4">
@@ -84,14 +85,14 @@ export const TowerMapScreen: React.FC<TowerMapScreenProps> = ({
         </div>
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          {/* Left: Vertical 5-Floor Tower Spine */}
-          <div className="hud-panel relative rounded-2xl border border-white/10 p-5 lg:col-span-7">
+          {/* Left: Tower progression */}
+          <div className="hud-panel relative order-2 rounded-2xl border border-white/10 p-5 lg:order-none lg:col-span-7">
             <div className="mb-4 flex items-center justify-between">
               <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">
-                MAPA DE PROGRESO (PISOS 1 - 5)
+                MAPA DE PROGRESO (PISOS 1 - {TOWER_FLOOR_COUNT})
               </span>
               <span className="rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
-                PISO ACTUAL: {run.currentFloor} / 5
+                PISO ACTUAL: {run.currentFloor} / {TOWER_FLOOR_COUNT}
               </span>
             </div>
 
@@ -101,7 +102,7 @@ export const TowerMapScreen: React.FC<TowerMapScreenProps> = ({
                 className="pointer-events-none absolute bottom-6 left-6 top-6 w-0.5 bg-gradient-to-b from-amber-400/70 via-cyan-400/50 to-emerald-400/40"
               />
 
-              {reversedFloors.map((floorDef) => {
+              {TOWER_FLOORS.map((floorDef) => {
                 const isCleared = run.clearedFloors.includes(floorDef.floor);
                 const isCurrent = run.currentFloor === floorDef.floor;
                 const isLocked = floorDef.floor > run.currentFloor;
@@ -111,7 +112,7 @@ export const TowerMapScreen: React.FC<TowerMapScreenProps> = ({
                     key={floorDef.floor}
                     initial={{ opacity: 0, x: -8 }}
                     animate={{ opacity: 1, x: 0 }}
-                    transition={{ duration: 0.25, delay: (5 - floorDef.floor) * 0.04 }}
+                    transition={{ duration: 0.25, delay: (TOWER_FLOOR_COUNT - floorDef.floor) * 0.04 }}
                     className={`relative flex items-center gap-4 rounded-xl border p-3.5 transition ${
                       isCurrent
                         ? 'border-amber-400/60 bg-gradient-to-r from-amber-500/15 via-slate-900/90 to-slate-900/90 shadow-[0_0_24px_rgba(245,158,11,0.18)]'
@@ -176,7 +177,7 @@ export const TowerMapScreen: React.FC<TowerMapScreenProps> = ({
           </div>
 
           {/* Right: Active Formation, Relics & Enter Floor CTA */}
-          <div className="flex flex-col gap-4 lg:col-span-5">
+          <div className="order-1 flex flex-col gap-4 lg:order-none lg:col-span-5">
             <div className="hud-panel rounded-2xl border border-amber-400/25 p-5">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-300/90">
@@ -198,7 +199,7 @@ export const TowerMapScreen: React.FC<TowerMapScreenProps> = ({
               </div>
 
               {/* Branching Tactical Route Nodes (M751-M770) */}
-              {run.currentFloor < 5 && onSelectNodeKind && (
+              {run.currentFloor < TOWER_FLOOR_COUNT && onSelectNodeKind && (
                 <div className="mt-3 space-y-1.5">
                   <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Ruta Táctica del Piso
@@ -206,8 +207,8 @@ export const TowerMapScreen: React.FC<TowerMapScreenProps> = ({
                   <div className="grid grid-cols-3 gap-1.5">
                     {[
                       { id: 'standard' as const, label: 'Estándar', desc: 'Reglas base' },
-                      { id: 'elite' as const, label: 'Asalto Élite', desc: '+1 Energía' },
-                      { id: 'sanctuary' as const, label: 'Santuario', desc: 'Escudo Rey' },
+                      { id: 'elite' as const, label: 'Asalto Élite', desc: 'IA +1 · recompensa +1E' },
+                      { id: 'sanctuary' as const, label: 'Santuario', desc: 'Escudo de peones' },
                     ].map((node) => (
                       <button
                         key={node.id}

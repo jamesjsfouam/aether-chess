@@ -43,9 +43,10 @@ export type TimeControlId =
   | 'blitz_5_0'
   | 'rapid_10_0'
   | 'rapid_15_10'
+  | 'classical_30_20'
   | 'unlimited';
 
-export type OpponentMode = 'stockfish' | 'local' | 'campaign';
+export type OpponentMode = 'stockfish' | 'campaign';
 
 export type BoardViewMode = '2d' | '3d' | 'free3d';
 
@@ -239,6 +240,8 @@ export type VFXEventType =
   | 'laser_fire'
   | 'warp_jump'
   | 'singularity_pulse'
+  | 'prism_refract'
+  | 'dragon_breath'
   | 'shield_bounce'
   | 'blessing'
   | 'call_to_arms'
@@ -276,6 +279,7 @@ export type GameStatus =
   | 'check'
   | 'checkmate'
   | 'stalemate'
+  | 'resigned'
   | 'timeout'
   | 'draw';
 
@@ -315,6 +319,7 @@ export interface GameState {
   winner: Color | null;
   lastMove: { from: Coord; to: Coord } | null;
   lastEvent: VFXEvent | null;
+  actionEvent?: VFXEvent | null;
   checkmateMeta?: CheckmateMeta | null;
   deck: DeckConfig;
 }
@@ -328,5 +333,6 @@ export interface LegalMove {
   isChronoStep?: boolean;
   isShapeshift?: boolean;
   isRefract?: boolean;
+  refractPivot?: Coord;
   isHeroicCharge?: boolean;
 }

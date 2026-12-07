@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import type { Color, FactionId, PieceType } from '../../engine/types';
-import { createDynamic3DPieceGroup } from '../three/DynamicPieceLoader';
+import { createDynamic3DPieceGroup, disposeDynamicPieceGroup } from '../three/DynamicPieceLoader';
 import { getFinisherSpec } from '../fx/CheckmateFinishersMatrix';
 
 export interface CheckmateCinemaStage3DProps {
@@ -330,6 +330,8 @@ export const CheckmateCinemaStage3D: React.FC<CheckmateCinemaStage3DProps> = ({
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', onResize);
+      disposeDynamicPieceGroup(attackerMesh);
+      disposeDynamicPieceGroup(kingMesh);
       frameMesh.geometry.dispose();
       (frameMesh.material as THREE.Material).dispose();
       sqGeo.dispose();
@@ -344,6 +346,8 @@ export const CheckmateCinemaStage3D: React.FC<CheckmateCinemaStage3DProps> = ({
         (s.mesh.material as THREE.Material).dispose();
       }
       renderer?.dispose();
+      renderer?.forceContextLoss();
+      renderer?.domElement.remove();
     };
   }, [attackerFaction, attackerPiece, defenderFaction, attackerColor, durationMs]);
 

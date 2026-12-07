@@ -35,11 +35,13 @@ const SFX_PATHS: Record<SfxKey, string> = {
 export class AudioEngine {
   private sfx: Partial<Record<SfxKey, Howl>> = {};
   private bgm: Howl | null = null;
+  private fadingTracks = new Map<Howl, number>();
   private bgmTrack: 'tactical' | 'arcade' | 'intense' | 'mystic' = 'tactical';
   private pauseTimer: number | null = null;
   private duckTimer: number | null = null;
   private listenersAttached = false;
 
+  private hudVolume = 0.55;
   public sfxVolume = 0.8;
   public musicVolume = 0.25;
   public sfxMuted = false;
@@ -111,21 +113,41 @@ export class AudioEngine {
     return this.bgm;
   }
 
-  public setMusicTrack(track: 'tactical' | 'arcade' | 'intense' | 'mystic'): void {
+  private setMusicTrack(track: 'tactical' | 'arcade' | 'intense' | 'mystic'): void {
     if (this.bgmTrack === track) return;
-    const wasPlaying = this.musicPlaying;
-    this.stopMusic();
-    this.bgm?.unload();
+    const previous = this.bgm;
+    const wasPlaying = this.musicPlaying && !this.musicMuted;
     this.bgm = null;
     this.bgmTrack = track;
-    if (wasPlaying && !this.musicMuted) {
-      this.startMusic();
+    if (previous && wasPlaying) {
+      previous.fade(previous.volume(), 0, 850);
+      const timer = window.setTimeout(() => {
+        previous.unload();
+        this.fadingTracks.delete(previous);
+      }, 900);
+      this.fadingTracks.set(previous, timer);
+    } else {
+      previous?.unload();
     }
+    if (wasPlaying) this.startMusic();
+  }
+
+  private clearFadingTracks() {
+    for (const [track, timer] of this.fadingTracks) {
+      window.clearTimeout(timer);
+      track.unload();
+    }
+    this.fadingTracks.clear();
+  }
+
+  public setHudVolume(volume: number) {
+    this.hudVolume = Math.max(0, Math.min(1, volume));
   }
 
   private playSfx(key: SfxKey, baseVol = 1, customRate?: number): void {
     try {
-      if (this.sfxMuted || this.sfxVolume <= 0.01) return;
+      const volume = key === 'ui_glass' ? this.hudVolume : this.sfxMuted ? 0 : this.sfxVolume;
+      if (volume <= 0.01) return;
       const ctx = Howler.ctx as AudioContext | undefined;
       if (ctx && ctx.state === 'suspended') {
         void ctx.resume();
@@ -135,7 +157,7 @@ export class AudioEngine {
 
       const rate = customRate ?? 0.96 + Math.random() * 0.08;
       const id = howl.play();
-      howl.volume(Math.min(1, baseVol * this.sfxVolume), id);
+      howl.volume(Math.min(1, baseVol * volume), id);
       howl.rate(rate, id);
     } catch {
       // Ignore audio decode errors
@@ -174,27 +196,11 @@ export class AudioEngine {
     this.bgm.rate(tense ? 1.03 : 1.0);
   }
 
-  public crossfadeToArena(envId: ArenaEnvironmentId): void {
-    if (!this.bgm || !this.musicPlaying || this.musicMuted) return;
-    const trackMap: Record<ArenaEnvironmentId, 'tactical' | 'arcade' | 'intense' | 'mystic'> = {
-      orbital: 'tactical',
-      obsidian: 'intense',
-      hive: 'arcade',
-      quantum: 'mystic',
-      forge: 'intense',
-    };
-    const rateMap: Record<ArenaEnvironmentId, number> = {
-      orbital: 1.0,
-      obsidian: 0.96,
-      hive: 0.98,
-      quantum: 1.02,
-      forge: 0.99,
-    };
-    const targetTrack = trackMap[envId] ?? 'tactical';
-    if (targetTrack !== this.bgmTrack) {
-      this.setMusicTrack(targetTrack);
-    }
-    this.bgm?.rate(rateMap[envId] ?? 1.0);
+  public crossfadeToArena(envId: ArenaEnvironmentId, phase: number, opening: 'tactical' | 'arcade'): void {
+    const target = phase >= 2 ? 'intense'
+      : phase === 1 || envId === 'quantum' ? 'mystic'
+      : envId === 'hive' ? 'arcade' : opening;
+    this.setMusicTrack(target);
   }
 
   public playUiGlass(): void {
@@ -260,6 +266,7 @@ export class AudioEngine {
   }
 
   public pauseMusic(): void {
+    this.clearFadingTracks();
     try {
       if (!this.bgm) {
         this.musicPlaying = false;
@@ -284,6 +291,7 @@ export class AudioEngine {
   }
 
   public stopMusic(): void {
+    this.clearFadingTracks();
     if (this.pauseTimer !== null) {
       window.clearTimeout(this.pauseTimer);
       this.pauseTimer = null;
@@ -319,54 +327,12 @@ export class AudioEngine {
     }
   }
 
-  public playSelect(pieceType: PieceType = 'p'): void {
-    if (this.sfxMuted || this.sfxVolume <= 0.01) return;
-    try {
-      const ctx = (Howler.ctx as AudioContext | undefined) ?? null;
-      if (!ctx) return;
-      if (ctx.state === 'suspended') void ctx.resume();
-      const now = ctx.currentTime;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      const baseFreq =
-        pieceType === 'k' ? 520 : pieceType === 'q' ? 660 : pieceType === 'n' ? 740 : 880;
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(baseFreq, now);
-      osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.35, now + 0.045);
-      gain.gain.setValueAtTime(0.08 * this.sfxVolume, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.08);
-    } catch {
-      // Ignore WebAudio errors
-    }
+  public playSelect(_pieceType: PieceType = 'p'): void {
+    this.playUiGlass();
   }
 
   public playPieceLand(pieceType: PieceType = 'p'): void {
-    if (this.sfxMuted || this.sfxVolume <= 0.01) return;
-    try {
-      const ctx = (Howler.ctx as AudioContext | undefined) ?? null;
-      if (!ctx) return;
-      if (ctx.state === 'suspended') void ctx.resume();
-      const now = ctx.currentTime;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      const isHeavy = pieceType === 'r' || pieceType === 'k' || pieceType === 'q';
-      const startFreq = isHeavy ? 115 : pieceType === 'n' ? 145 : 190;
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(startFreq, now);
-      osc.frequency.exponentialRampToValueAtTime(42, now + (isHeavy ? 0.14 : 0.08));
-      gain.gain.setValueAtTime((isHeavy ? 0.18 : 0.1) * this.sfxVolume, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + (isHeavy ? 0.15 : 0.09));
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.16);
-    } catch {
-      // Ignore WebAudio errors
-    }
+    this.playSfx('move', pieceType === 'r' || pieceType === 'k' ? 0.58 : 0.32, 0.82);
   }
 
   public playCapture(faction: FactionId): void {
@@ -407,6 +373,10 @@ export class AudioEngine {
     } else {
       this.playSfx('alien', 0.8);
     }
+  }
+
+  public playPinBlock(): void {
+    this.playSfx('shield', 0.42, 1.15);
   }
 
   public playCheck(): void {

@@ -3,6 +3,7 @@
 @layer base {
   :root {
     color-scheme: dark;
+    font-variant-numeric: tabular-nums;
     --surface-base: #090d16;
     --surface-elevated: #1e2026;
     --surface-inset: #13151a;
@@ -54,8 +55,8 @@
 /* Liquid Glass Multilayer Surface System (M018-M019) */
 .liquid-glass {
   background: linear-gradient(145deg, rgba(20, 29, 44, 0.54), rgba(11, 16, 26, 0.42));
-  backdrop-filter: blur(22px) saturate(165%);
-  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  backdrop-filter: blur(24px) saturate(165%);
+  -webkit-backdrop-filter: blur(24px) saturate(165%);
   border: 1px solid rgba(255, 255, 255, 0.11);
   border-top-color: rgba(255, 255, 255, 0.22);
   border-left-color: rgba(255, 255, 255, 0.18);

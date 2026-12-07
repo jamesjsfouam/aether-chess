@@ -21,15 +21,15 @@ export function validateAndSerializeTurnFEN(state: GameState): {
   if (state.status !== 'playing' && state.status !== 'check') {
     return { valid: false, fen: '', reason: `Partida finalizada (${state.status}).` };
   }
-  if (state.turn === 'b' && isKingInCheck(state.board, 'w', state.hazards)) {
+  if (state.turn === 'b' && isKingInCheck(state, 'w')) {
     return { valid: false, fen: '', reason: 'FEN inválido: el Rey blanco está en jaque durante el turno negro.' };
   }
 
   const fen = boardToFEN(state);
-  const fideCheck = validateFideFEN(fen);
+  // Symbiosis can legally move a pawn to the king's back rank in the native engine.
+  const fideCheck = validateFideFEN(fen, true);
   if (!fideCheck.valid) {
     return { valid: false, fen: '', reason: fideCheck.reason };
   }
-  console.debug('[TurnStateMachine] FEN_SERIALIZATION:', fen);
   return { valid: true, fen };
 }

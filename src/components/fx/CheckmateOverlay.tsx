@@ -1,3 +1,4 @@
+import { TOWER_FLOOR_COUNT } from '../../engine/campaign';
 import React, { useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { Clock, Film, RotateCcw, Sparkles, Swords, Trophy, ShieldAlert } from 'lucide-react';
@@ -245,13 +246,13 @@ export const CheckmateOverlay: React.FC<Props> = ({
       : 'CAÍDA DEL REINO'
     : 'ASIMILACIÓN COMPLETADA';
 
-  const headline = isTimeout
+  const headline = status === 'resigned' ? 'Derrota por abandono' : isTimeout
     ? playerWon
       ? '¡Victoria por Tiempo!'
       : 'Derrota por Bandera'
     : isDraw
     ? status === 'draw'
-      ? 'Tablas Acordadas'
+      ? 'Tablas'
       : 'Tablas por Ahogado'
     : playerWon
     ? '¡Victoria de Facción!'
@@ -436,7 +437,7 @@ export const CheckmateOverlay: React.FC<Props> = ({
         {campaignContext && !playerWon && (
           <div className="mt-4 rounded-xl border border-rose-500/30 bg-rose-950/30 p-3.5 text-center">
             <p className="text-[11px] font-black uppercase tracking-[0.18em] text-rose-300">
-              INCURSIÓN TERMINADA EN PISO {campaignContext.floor} / 5
+              INCURSIÓN TERMINADA EN PISO {campaignContext.floor} / {TOWER_FLOOR_COUNT}
             </p>
             <div className="mt-2 grid grid-cols-4 gap-2 text-xs">
               <div>
@@ -459,13 +460,13 @@ export const CheckmateOverlay: React.FC<Props> = ({
           </div>
         )}
 
-        {campaignContext && playerWon && campaignContext.floor === 5 && (
+        {campaignContext && playerWon && campaignContext.floor === TOWER_FLOOR_COUNT && (
           <div className="mt-4 rounded-xl border border-amber-400/40 bg-amber-500/15 p-3.5 text-center">
             <p className="text-xs font-black uppercase tracking-[0.2em] text-amber-300">
               CAMPAÑA COMPLETADA: HAS CONQUISTADO LA TORRE
             </p>
             <p className="mt-1 text-xs text-slate-200">
-              Pisos: 5/5 · Reliquias: {campaignContext.relicsCount} · Brillantes: {campaignContext.totalBrilliants} · Bajas: {campaignContext.totalKills}
+              Pisos: {campaignContext.floorsClearedCount}/{TOWER_FLOOR_COUNT} · Reliquias: {campaignContext.relicsCount} · Brillantes: {campaignContext.totalBrilliants} · Bajas: {campaignContext.totalKills}
             </p>
           </div>
         )}
@@ -481,7 +482,7 @@ export const CheckmateOverlay: React.FC<Props> = ({
           )}
           <div className="flex flex-col gap-2 sm:flex-row">
             {campaignContext ? (
-              playerWon && campaignContext.floor < 5 && campaignContext.onContinueCampaign ? (
+              playerWon && campaignContext.floor < TOWER_FLOOR_COUNT && campaignContext.onContinueCampaign ? (
                 <button
                   onClick={campaignContext.onContinueCampaign}
                   className="flex flex-1 items-center justify-center gap-2 rounded-md bg-amber-500 border-b-[3px] border-amber-700 px-4 py-2.5 text-sm font-black uppercase tracking-wider text-slate-950 transition hover:bg-amber-400 cursor-pointer"
@@ -499,7 +500,7 @@ export const CheckmateOverlay: React.FC<Props> = ({
             ) : (
               <button
                 onClick={onRematch}
-                className="flex flex-1 items-center justify-center gap-2 rounded-md bg-[#81b64c] border-b-[3px] border-[#45753c] px-4 py-2.5 text-sm font-extrabold text-white transition hover:bg-[#a3d160] cursor-pointer"
+                className="flex flex-1 items-center justify-center gap-2 rounded-md bg-[#81b64c] border-b-[3px] border-[#45753c] px-4 py-2.5 text-sm font-extrabold text-[#111b0d] transition hover:bg-[#a3d160] cursor-pointer"
               >
                 <RotateCcw className="h-4 w-4" /> Revancha
               </button>

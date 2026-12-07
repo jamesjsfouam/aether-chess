@@ -36,7 +36,7 @@ export const MasteryModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md">
-      <div className="liquid-glass flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl">
+      <div role="dialog" aria-modal="true" aria-label="Hazañas" className="liquid-glass flex max-h-[85dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl">
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-3.5">
           <div className="flex items-center gap-2.5">
             <Trophy className="h-5 w-5 text-emerald-300" />
@@ -51,6 +51,7 @@ export const MasteryModal: React.FC<Props> = ({ isOpen, onClose }) => {
           </div>
           <button
             onClick={onClose}
+              aria-label="Cerrar hazañas"
             className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer"
           >
             <X className="h-5 w-5" />

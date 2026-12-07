@@ -1,8 +1,12 @@
 import * as THREE from 'three';
+import { sharedGeometry } from './disposeResources';
 import type { Piece } from '../../engine/types';
 
 const sharedHexGeo = new THREE.IcosahedronGeometry(0.46, 1);
 const sharedStatusGeo = new THREE.RingGeometry(0.36, 0.43, 28);
+
+sharedGeometry.add(sharedHexGeo);
+sharedGeometry.add(sharedStatusGeo);
 
 export function syncPieceCombatOverlays(
   mesh: THREE.Group,

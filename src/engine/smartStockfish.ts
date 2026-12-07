@@ -1,5 +1,5 @@
 import {
-  applyRawBoardMove,
+  projectSearchMove,
   evaluateLaserExposure,
   getSquareAttackers,
   inBounds,
@@ -86,7 +86,7 @@ export function evaluateCandidatesWithAbilityLookahead(
     const movingPiece = state.board[match.from.row][match.from.col];
     const targetPiece = state.board[match.to.row][match.to.col];
     const movingVal = movingPiece ? PIECE_VALUES[movingPiece.type] : 100;
-    const simBoard = applyRawBoardMove(state.board, match);
+    const simBoard = projectSearchMove(state, match).board;
 
     let modifier = 0;
     let bestReason: string | null = null;

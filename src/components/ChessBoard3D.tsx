@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
+import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -15,28 +15,25 @@ import type {
   BoardViewMode,
   CameraPresetId,
   Coord,
+  FactionId,
   GameState,
   LegalMove,
   Piece,
 } from '../engine/types';
-import { createDynamic3DPieceGroup } from './three/DynamicPieceLoader';
-import { getUnitMotion, type MoveMotionStyle } from './fx/UnitMotionRegistry';
+import { disposeObjectResources } from './three/disposeResources';
+import { createDynamic3DPieceGroup, disposeDynamicPieceGroup } from './three/DynamicPieceLoader';
 import {
   ARENA_HDRI_MAP,
   buildArenaEnvironment,
+  disposeArenaEnvironment,
   updateArenaEnvironment,
   type ArenaEnvironmentContext,
 } from './three/ArenaEnvironmentBuilder';
 import { computeWeatherModifiers } from './three/DynamicArenaWeather';
 import { syncPieceCombatOverlays } from './three/PieceCombatOverlays';
-import { ShardExplosionSystem } from './fx/ShardExplosionSystem';
 import { BoardCombatDecals } from './fx/BoardCombatDecals';
 import { resetBulletTime, triggerBulletTimeImpact } from './fx/InGameExecutionDirector';
-import {
-  animatePieceMoveGsap,
-  getFactionParticleColor,
-  spawnAbility3DVfx,
-} from './fx/PieceAnimationController';
+import { PieceAnimationController } from './fx/PieceAnimationController';
 
 interface Props {
   gameState: GameState;
@@ -49,34 +46,15 @@ interface Props {
   colorblindMode?: boolean;
   resetCameraSignal?: number;
   flipped?: boolean;
+  enableScreenShake?: boolean;
   isViewingHistory: boolean;
   selectedSquare: Coord | null;
   legalMoves: LegalMove[];
   abilityTargets: Coord[];
   brilliantEdit: { id: string; square: Coord } | null;
   hintMove?: { from: Coord; to: Coord } | null;
+  pinFeedback: { squares: Coord[]; id: number } | null;
   onSquareClick: (coord: Coord) => void;
-}
-
-interface MovingAnim {
-  pieceId: string;
-  moveStyle: MoveMotionStyle;
-  fromX: number;
-  fromZ: number;
-  toX: number;
-  toZ: number;
-  start: number;
-  duration: number;
-}
-
-interface DebrisParticle {
-  mesh: THREE.Mesh;
-  vx: number;
-  vy: number;
-  vz: number;
-  vrx: number;
-  vry: number;
-  life: number;
 }
 
 function boardToWorld(row: number, col: number): { x: number; z: number } {
@@ -90,7 +68,7 @@ const BOARD_3D_PALETTES: Record<BoardThemeId, { light: string; dark: string }> =
   walnut: { light: '#e2d2b5', dark: '#291d16' },
 };
 
-export const ChessBoard3D: React.FC<Props> = ({
+export const ChessBoard3D = memo(function ChessBoard3D({
   gameState,
   displayBoard,
   boardTheme,
@@ -101,14 +79,16 @@ export const ChessBoard3D: React.FC<Props> = ({
   colorblindMode = false,
   resetCameraSignal = 0,
   flipped = false,
+  enableScreenShake = true,
   isViewingHistory,
   selectedSquare,
   legalMoves,
   abilityTargets,
   brilliantEdit,
   hintMove,
+  pinFeedback,
   onSquareClick,
-}) => {
+}: Props) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const onSquareClickRef = useRef(onSquareClick);
   onSquareClickRef.current = onSquareClick;
@@ -119,11 +99,11 @@ export const ChessBoard3D: React.FC<Props> = ({
   const piecesGroupRef = useRef<THREE.Group | null>(null);
   const markersGroupRef = useRef<THREE.Group | null>(null);
   const pieceMeshesRef = useRef<Map<string, THREE.Group>>(new Map());
-  const squareMeshesRef = useRef<THREE.Mesh[]>([]);
+  const squaresRef = useRef<THREE.InstancedMesh | null>(null);
   const frameMeshRef = useRef<THREE.Mesh | null>(null);
-  const animsRef = useRef<MovingAnim[]>([]);
-  const debrisRef = useRef<DebrisParticle[]>([]);
-  const shockwavesRef = useRef<{ mesh: THREE.Mesh; life: number }[]>([]);
+  const animations = useRef<PieceAnimationController | null>(null);
+  const previousActionRef = useRef<string | undefined>(undefined);
+  const previousEventRef = useRef<string | undefined>(undefined);
   const selectedIdRef = useRef<string | null>(null);
   const prevBoardRef = useRef<Board | null>(null);
   const envCtxRef = useRef<ArenaEnvironmentContext | null>(null);
@@ -135,13 +115,13 @@ export const ChessBoard3D: React.FC<Props> = ({
   const backRimLightRef = useRef<THREE.DirectionalLight | null>(null);
   const fillLightRef = useRef<THREE.DirectionalLight | null>(null);
   const shakeRef = useRef(0);
-  const trailDotsRef = useRef<{ mesh: THREE.Mesh; life: number }[]>([]);
-  const pieceMetaRef = useRef<Map<string, { faction: GameState['turn'] extends never ? never : any; color: 'w' | 'b'; type: Piece['type'] }>>(new Map());
+  const shakeEnabled = useRef(enableScreenShake);
+  shakeEnabled.current = enableScreenShake;
+  const pieceMetaRef = useRef<Map<string, { faction: FactionId; color: 'w' | 'b'; type: Piece['type'] }>>(new Map());
   const pieceDataRef = useRef<Map<string, Piece>>(new Map());
-  const shardSystemRef = useRef<ShardExplosionSystem | null>(null);
   const decalSystemRef = useRef<BoardCombatDecals | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
-  const hdriCacheRef = useRef<Map<string, THREE.Texture>>(new Map());
+  const hdriCacheRef = useRef<Map<string, THREE.WebGLRenderTarget>>(new Map());
   const weatherMultRef = useRef(1);
   const qualityRef = useRef(graphicsQuality);
   qualityRef.current = graphicsQuality;
@@ -206,35 +186,10 @@ export const ChessBoard3D: React.FC<Props> = ({
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
-    shardSystemRef.current = new ShardExplosionSystem();
+    animations.current = new PieceAnimationController(scene, (intensity) => {
+      if (shakeEnabled.current) shakeRef.current = Math.max(shakeRef.current, intensity);
+    });
     decalSystemRef.current = new BoardCombatDecals();
-
-    const loadHdriForArena = (envId: ArenaEnvironmentId) => {
-      const hdrPath = ARENA_HDRI_MAP[envId] ?? '/assets/hdri/studio_small_08_1k.hdr';
-      const cachedHdr = hdriCacheRef.current.get(hdrPath);
-      if (cachedHdr) {
-        scene.environment = cachedHdr;
-        scene.environmentIntensity = 0.85;
-        return;
-      }
-      const pmrem = new THREE.PMREMGenerator(renderer);
-      new RGBELoader().load(
-        hdrPath,
-        (hdr) => {
-          const envTex = pmrem.fromEquirectangular(hdr).texture;
-          hdriCacheRef.current.set(hdrPath, envTex);
-          scene.environment = envTex;
-          scene.environmentIntensity = 0.85;
-          hdr.dispose();
-          pmrem.dispose();
-        },
-        undefined,
-        () => {
-          pmrem.dispose();
-        }
-      );
-    };
-    loadHdriForArena(arenaEnv);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -322,31 +277,24 @@ export const ChessBoard3D: React.FC<Props> = ({
     sqNormal.wrapS = THREE.RepeatWrapping;
     sqNormal.wrapT = THREE.RepeatWrapping;
     const sqGeo = new THREE.BoxGeometry(1, 0.08, 1);
-    const sqMeshes: THREE.Mesh[] = [];
-    const palette = BOARD_3D_PALETTES[boardTheme] ?? BOARD_3D_PALETTES.tournament;
-    for (let r = 0; r < 8; r++) {
-      for (let c = 0; c < 8; c++) {
-        const isDark = (r + c) % 2 === 1;
-        const mat = new THREE.MeshPhysicalMaterial({
-          color: new THREE.Color(isDark ? palette.dark : palette.light),
-          normalMap: sqNormal,
-          normalScale: new THREE.Vector2(0.05, 0.05),
-          roughness: isDark ? 0.58 : 0.65,
-          metalness: 0.06,
-          clearcoat: 0.08,
-          clearcoatRoughness: 0.55,
-          envMapIntensity: 0.45,
-        });
-        const sq = new THREE.Mesh(sqGeo, mat);
-        const { x, z } = boardToWorld(r, c);
-        sq.position.set(x, -0.04, z);
-        sq.receiveShadow = true;
-        sq.userData = { row: r, col: c };
-        scene.add(sq);
-        sqMeshes.push(sq);
-      }
+    const tileMaterial = new THREE.MeshPhysicalMaterial({
+      normalMap: sqNormal,
+      normalScale: new THREE.Vector2(0.05, 0.05),
+      roughness: 0.61,
+      metalness: 0.06,
+      clearcoat: 0.08,
+      clearcoatRoughness: 0.55,
+      envMapIntensity: 0.45,
+    });
+    const tiles = new THREE.InstancedMesh(sqGeo, tileMaterial, 64);
+    const transform = new THREE.Matrix4();
+    for (let i = 0; i < tiles.count; i++) {
+      const { x, z } = boardToWorld(Math.floor(i / 8), i % 8);
+      tiles.setMatrixAt(i, transform.makeTranslation(x, -0.04, z));
     }
-    squareMeshesRef.current = sqMeshes;
+    tiles.receiveShadow = true;
+    scene.add(tiles);
+    squaresRef.current = tiles;
 
     // Physical 3D Tournament Clock resting next to the board
     const clockGroup = new THREE.Group();
@@ -396,8 +344,12 @@ export const ChessBoard3D: React.FC<Props> = ({
       pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
 
-      const hits = raycaster.intersectObjects([...sqMeshes, ...piecesGroup.children], true);
+      const hits = raycaster.intersectObjects([tiles, ...piecesGroup.children], true);
       for (const hit of hits) {
+        if (hit.object === tiles && hit.instanceId !== undefined) {
+          onSquareClickRef.current({ row: Math.floor(hit.instanceId / 8), col: hit.instanceId % 8 });
+          return;
+        }
         let obj: THREE.Object3D | null = hit.object;
         while (obj) {
           if (typeof obj.userData?.row === 'number' && typeof obj.userData?.col === 'number') {
@@ -426,144 +378,33 @@ export const ChessBoard3D: React.FC<Props> = ({
     ro?.observe(container);
 
     let raf = 0;
+    let lastOverlayUpdate = -Infinity;
     const animate = (now: number) => {
-      // Unique 3D Unit Movement Choreography
-      const activeAnims: MovingAnim[] = [];
-      for (const a of animsRef.current) {
-        const mesh = pieceMeshesRef.current.get(a.pieceId);
-        if (!mesh) continue;
-        const t = Math.min(1, (now - a.start) / a.duration);
-        const ease = 1 - Math.pow(1 - t, 3);
-        const x = a.fromX + (a.toX - a.fromX) * ease;
-        const z = a.fromZ + (a.toZ - a.fromZ) * ease;
-
-        if (a.moveStyle === 'warp_portal' || a.moveStyle === 'dark_phase') {
-          if (t < 0.45) {
-            const s = Math.max(0.02, 1 - t / 0.45);
-            mesh.position.set(a.fromX, 0, a.fromZ);
-            mesh.scale.set(s, s, s);
-          } else {
-            const s = Math.min(1, (t - 0.45) / 0.55);
-            mesh.position.set(a.toX, 0, a.toZ);
-            mesh.scale.set(s, s, s);
-          }
-        } else if (a.moveStyle === 'phase_submerge') {
-          if (t < 0.45) {
-            mesh.position.set(a.fromX, -(t / 0.45) * 0.65, a.fromZ);
-          } else {
-            const up = (t - 0.45) / 0.55;
-            mesh.position.set(a.toX, -0.65 * (1 - up), a.toZ);
-          }
-        } else if (a.moveStyle === 'cavalry_arc') {
-          const arcY = Math.sin(t * Math.PI) * 1.45;
-          mesh.position.set(x, arcY, z);
-          mesh.rotation.x = Math.sin(t * Math.PI) * 0.35;
-        } else if (
-          a.moveStyle === 'gravity_float' ||
-          a.moveStyle === 'psychic_levitate' ||
-          a.moveStyle === 'hive_orbit'
-        ) {
-          mesh.position.set(x, Math.sin(t * Math.PI) * 0.42, z);
-        } else if (a.moveStyle === 'valkyrie_spin') {
-          mesh.position.set(x, Math.sin(t * Math.PI) * 0.55, z);
-          mesh.rotation.y = t * Math.PI * 2;
-        } else if (a.moveStyle === 'seismic_fortress' || a.moveStyle === 'thruster_heavy') {
-          mesh.position.set(x, 0.06 * Math.sin(t * Math.PI), z);
-        } else {
-          mesh.position.set(x, Math.sin(t * Math.PI) * 0.5, z);
-        }
-
-        if (t < 1) {
-          activeAnims.push(a);
-        } else {
-          mesh.position.set(a.toX, 0, a.toZ);
-          mesh.scale.set(1, 1, 1);
-          mesh.rotation.x = 0;
-        }
-      }
-      animsRef.current = activeAnims;
-
-      // Capture debris gravity physics
-      const aliveDebris: DebrisParticle[] = [];
-      for (const d of debrisRef.current) {
-        d.mesh.position.x += d.vx;
-        d.mesh.position.y += d.vy;
-        d.mesh.position.z += d.vz;
-        d.vy -= 0.014;
-        if (d.mesh.position.y < 0.05) {
-          d.mesh.position.y = 0.05;
-          d.vy *= -0.35;
-        }
-        d.mesh.rotation.x += d.vrx;
-        d.mesh.rotation.y += d.vry;
-        d.life -= 0.018;
-        if (d.life > 0) {
-          (d.mesh.material as THREE.MeshStandardMaterial).opacity = d.life;
-          aliveDebris.push(d);
-        } else {
-          scene.remove(d.mesh);
-        }
-      }
-      debrisRef.current = aliveDebris;
-
+      const refreshOverlays = now - lastOverlayUpdate >= 33;
+      if (refreshOverlays) lastOverlayUpdate = now;
       // Selected piece smooth levitation & reactive combat overlays
       const selId = selectedIdRef.current;
       const elapsedSec = now * 0.001;
       for (const [id, mesh] of pieceMeshesRef.current.entries()) {
-        if (id === selId) {
-          mesh.position.y = 0.24 + Math.sin(now * 0.005) * 0.06;
-          mesh.rotation.y += 0.018;
-        } else if (mesh.rotation.z === 0 && !animsRef.current.some((a) => a.pieceId === id)) {
-          mesh.rotation.y *= 0.85;
+        if (!animations.current?.isMoving(mesh) && mesh.rotation.z !== Math.PI / 2) {
+          mesh.position.y = id === selId ? 0.24 + Math.sin(now * 0.005) * 0.06 : 0;
         }
         const pData = pieceDataRef.current.get(id);
-        if (pData) {
+        if (pData && refreshOverlays) {
           syncPieceCombatOverlays(mesh, pData, elapsedSec);
         }
       }
 
-      shardSystemRef.current?.update(scene);
       decalSystemRef.current?.update(scene, now);
-
-      // 3D shockwave rings on board plane
-      const aliveWaves: { mesh: THREE.Mesh; life: number }[] = [];
-      for (const w of shockwavesRef.current) {
-        w.life -= 0.032;
-        const s = 1 + (1 - w.life) * 2.4;
-        w.mesh.scale.set(s, s, 1);
-        (w.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, w.life);
-        if (w.life > 0) {
-          aliveWaves.push(w);
-        } else {
-          scene.remove(w.mesh);
-        }
-      }
-      shockwavesRef.current = aliveWaves;
-
-      // Trail dots fade-out
-      const aliveDots: { mesh: THREE.Mesh; life: number }[] = [];
-      for (const dot of trailDotsRef.current) {
-        dot.life -= 0.045;
-        dot.mesh.scale.setScalar(Math.max(0.05, dot.life));
-        (dot.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, dot.life * 0.75);
-        if (dot.life > 0) {
-          aliveDots.push(dot);
-        } else {
-          scene.remove(dot.mesh);
-          dot.mesh.geometry.dispose();
-          (dot.mesh.material as THREE.Material).dispose();
-        }
-      }
-      trailDotsRef.current = aliveDots;
 
       updateArenaEnvironment(envCtxRef.current, now * 0.001, weatherMultRef.current);
 
       controls.update();
-      if (shakeRef.current > 0.002) {
-        camera.position.x += (Math.random() - 0.5) * shakeRef.current;
-        camera.position.y += (Math.random() - 0.5) * shakeRef.current;
-        shakeRef.current *= 0.84;
-      }
+      const shakeX = (Math.random() - 0.5) * shakeRef.current;
+      const shakeY = (Math.random() - 0.5) * shakeRef.current;
+      camera.position.x += shakeX;
+      camera.position.y += shakeY;
+      shakeRef.current = shakeRef.current > 0.002 ? shakeRef.current * 0.84 : 0;
 
       const useBloom = qualityRef.current === 'ultra' || qualityRef.current === 'high';
       if (composer && useBloom) {
@@ -575,6 +416,8 @@ export const ChessBoard3D: React.FC<Props> = ({
       } else {
         renderer.render(scene, camera);
       }
+      camera.position.x -= shakeX;
+      camera.position.y -= shakeY;
       raf = requestAnimationFrame(animate);
     };
     raf = requestAnimationFrame(animate);
@@ -586,24 +429,34 @@ export const ChessBoard3D: React.FC<Props> = ({
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       resetBulletTime();
-      shardSystemRef.current?.dispose(scene);
+      animations.current?.clear();
+      animations.current = null;
       decalSystemRef.current?.dispose(scene);
-      shardSystemRef.current = null;
       decalSystemRef.current = null;
-      for (const tex of hdriCacheRef.current.values()) {
-        tex.dispose();
-      }
+      for (const target of hdriCacheRef.current.values()) target.dispose();
+      if (envCtxRef.current) disposeArenaEnvironment(envCtxRef.current);
+      for (const piece of pieceMeshesRef.current.values()) disposeDynamicPieceGroup(piece);
+      markersGroupRef.current?.removeFromParent();
+      tiles.dispose();
+      squaresRef.current = null;
+      disposeObjectResources(scene);
+      keyLight.shadow.dispose();
       hdriCacheRef.current.clear();
       frameBump.dispose();
       sqNormal.dispose();
       controls.dispose();
+      composer?.passes.forEach((pass) => pass.dispose());
       composer?.dispose();
       renderer.dispose();
+      renderer.forceContextLoss();
+      renderer.domElement.remove();
+      delete (window as unknown as { __AETHER_GL_INFO__?: () => unknown }).__AETHER_GL_INFO__;
       rendererRef.current = null;
       pieceMeshesRef.current.clear();
       pieceMetaRef.current.clear();
       pieceDataRef.current.clear();
-      animsRef.current = [];
+      previousActionRef.current = undefined;
+      previousEventRef.current = undefined;
       prevBoardRef.current = null;
       piecesGroupRef.current = null;
       markersGroupRef.current = null;
@@ -628,25 +481,25 @@ export const ChessBoard3D: React.FC<Props> = ({
     scene.environmentIntensity = arenaEnv === 'quantum' ? 0.25 : 0.85;
     const cachedHdr = hdriCacheRef.current.get(hdrPath);
     if (cachedHdr) {
-      scene.environment = cachedHdr;
-    } else if (renderer) {
-      const pmrem = new THREE.PMREMGenerator(renderer);
-      new RGBELoader().load(
-        hdrPath,
-        (hdr) => {
-          const envTex = pmrem.fromEquirectangular(hdr).texture;
-          hdriCacheRef.current.set(hdrPath, envTex);
-          if (envCtxRef.current?.envId === arenaEnv) {
-            scene.environment = envTex;
-            scene.environmentIntensity = arenaEnv === 'quantum' ? 0.25 : 0.85;
-          }
-          hdr.dispose();
-          pmrem.dispose();
-        },
-        undefined,
-        () => pmrem.dispose()
-      );
+      scene.environment = cachedHdr.texture;
+      return;
     }
+    if (!renderer) return;
+    let cancelled = false;
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    new HDRLoader().load(hdrPath, (hdr) => {
+      if (!cancelled) {
+        const target = pmrem.fromEquirectangular(hdr);
+        hdriCacheRef.current.set(hdrPath, target);
+        scene.environment = target.texture;
+      }
+      hdr.dispose();
+      pmrem.dispose();
+    }, undefined, () => pmrem.dispose());
+    return () => {
+      cancelled = true;
+      pmrem.dispose();
+    };
   }, [arenaEnv]);
 
   // Dynamic Weather Intensity by Turn Phase & Check
@@ -698,25 +551,35 @@ export const ChessBoard3D: React.FC<Props> = ({
     controls.update();
   }, [resetCameraSignal, flipped]);
 
-  // Trigger 3D volumetric ability VFX when an ability fires
+  const actionEvent = gameState.actionEvent ?? gameState.lastEvent;
   useEffect(() => {
-    const scene = sceneRef.current;
-    const ev = gameState.lastEvent;
-    if (!scene || !ev?.to || ev.type === 'capture') return;
-    const { x, z } = boardToWorld(ev.to.row, ev.to.col);
-    const piece = displayBoard[ev.to.row]?.[ev.to.col];
-    spawnAbility3DVfx(scene, x, z, piece?.faction ?? ev.faction ?? 'future', ev.type);
-  }, [gameState.lastEvent, displayBoard]);
+    const effects = animations.current;
+    if (!effects || !actionEvent?.to || previousEventRef.current === actionEvent.id) return;
+    previousEventRef.current = actionEvent.id;
+    if (isViewingHistory) return;
+    const from = actionEvent.from && boardToWorld(actionEvent.from.row, actionEvent.from.col);
+    const to = boardToWorld(actionEvent.to.row, actionEvent.to.col);
+    const affected = actionEvent.affected?.map(({ row, col }) => boardToWorld(row, col)) ?? [];
+    effects.ability(actionEvent.type, actionEvent.faction, from, to, affected);
+  }, [actionEvent, isViewingHistory]);
+
+  useEffect(() => {
+    for (const { row, col } of pinFeedback?.squares ?? []) {
+      animations.current?.pinFlash(boardToWorld(row, col));
+    }
+  }, [pinFeedback]);
 
   // Update board square theme colors with high-contrast 3D studio palette
   useEffect(() => {
     const palette = BOARD_3D_PALETTES[boardTheme] ?? BOARD_3D_PALETTES.tournament;
-    squareMeshesRef.current.forEach((sq) => {
-      const { row, col } = sq.userData as Coord;
-      const isDark = (row + col) % 2 === 1;
-      const mat = sq.material as THREE.MeshStandardMaterial;
-      mat.color.set(isDark ? palette.dark : palette.light);
-    });
+    const tiles = squaresRef.current;
+    if (!tiles) return;
+    const tint = new THREE.Color();
+    for (let i = 0; i < tiles.count; i++) {
+      const dark = (Math.floor(i / 8) + i % 8) % 2 === 1;
+      tiles.setColorAt(i, tint.set(dark ? palette.dark : palette.light));
+    }
+    if (tiles.instanceColor) tiles.instanceColor.needsUpdate = true;
   }, [boardTheme, theme]);
 
   // Keep Rim & Fill lights oriented relative to camera flip
@@ -772,7 +635,21 @@ export const ChessBoard3D: React.FC<Props> = ({
   useEffect(() => {
     const group = piecesGroupRef.current;
     const scene = sceneRef.current;
-    if (!group || !scene) return;
+    const controller = animations.current;
+    if (!group || !scene || !controller) return;
+
+    const action = gameState.moveHistory.at(-1);
+    const animateAction = !isViewingHistory && Boolean(action && action.id !== previousActionRef.current);
+    previousActionRef.current = action?.id;
+    if (isViewingHistory) controller.clear();
+    const oldBoard = prevBoardRef.current;
+    const source = action?.from;
+    const attacker = source && oldBoard?.[source.row][source.col];
+    const capture = action?.kind === 'capture' || (action?.kind === 'promotion' &&
+      Boolean(action.to && oldBoard?.[action.to.row][action.to.col]));
+    const direction = source && action?.to
+      ? Math.atan2(action.to.row - source.row, action.to.col - source.col)
+      : undefined;
 
     const prevMap = new Map<string, Coord>();
     if (prevBoardRef.current) {
@@ -795,15 +672,9 @@ export const ChessBoard3D: React.FC<Props> = ({
 
         let mesh = pieceMeshesRef.current.get(p.id);
         const prevMeta = pieceMetaRef.current.get(p.id);
-        if (
-          mesh &&
-          prevMeta &&
-          (prevMeta.faction !== p.faction ||
-            prevMeta.type !== p.type ||
-            prevMeta.color !== p.color)
-        ) {
-          group.remove(mesh);
-          pieceMeshesRef.current.delete(p.id);
+        if (mesh && prevMeta && (prevMeta.faction !== p.faction || prevMeta.type !== p.type || prevMeta.color !== p.color)) {
+          controller.stop(mesh);
+          disposeDynamicPieceGroup(mesh);
           mesh = undefined;
         }
         pieceMetaRef.current.set(p.id, { faction: p.faction, color: p.color, type: p.type });
@@ -813,117 +684,70 @@ export const ChessBoard3D: React.FC<Props> = ({
           mesh.position.set(x, 0, z);
           group.add(mesh);
           pieceMeshesRef.current.set(p.id, mesh);
-        } else {
-          if (mesh.parent !== group) group.add(mesh);
-          const prevCoord = prevMap.get(p.id);
-          if (prevCoord && (prevCoord.row !== r || prevCoord.col !== c)) {
-            const fromW = boardToWorld(prevCoord.row, prevCoord.col);
-            const moveStyle: MoveMotionStyle =
-              p.faction === 'classic'
-                ? p.type === 'n'
-                  ? 'cavalry_arc'
-                  : 'crown_march'
-                : getUnitMotion(p.faction, p.type).moveStyle;
-            animatePieceMoveGsap({
-              mesh,
-              pieceType: p.type,
-              moveStyle,
-              fromX: fromW.x,
-              fromZ: fromW.z,
-              toX: x,
-              toZ: z,
-              onCameraShake: (intensity) => {
-                shakeRef.current = Math.max(shakeRef.current, intensity);
-              },
-              onTrailDot: (tx, ty, tz) => {
-                if (p.faction === 'classic') return;
-                const dot = new THREE.Mesh(
-                  new THREE.SphereGeometry(0.075, 8, 8),
-                  new THREE.MeshBasicMaterial({
-                    color: getFactionParticleColor(p.faction, p.color),
-                    transparent: true,
-                    opacity: 0.75,
-                    blending: THREE.AdditiveBlending,
-                  })
-                );
-                dot.position.set(tx, ty, tz);
-                scene.add(dot);
-                trailDotsRef.current.push({ mesh: dot, life: 1 });
-              },
-              onLand: (lx, lz, heavy) => {
-                if (!heavy) return;
-                const wave = new THREE.Mesh(
-                  new THREE.RingGeometry(0.14, 0.24, 24),
-                  new THREE.MeshBasicMaterial({
-                    color: getFactionParticleColor(p.faction, p.color),
-                    side: THREE.DoubleSide,
-                    transparent: true,
-                    opacity: 0.75,
-                    blending: THREE.AdditiveBlending,
-                  })
-                );
-                wave.rotation.x = -Math.PI / 2;
-                wave.position.set(lx, 0.025, lz);
-                scene.add(wave);
-                shockwavesRef.current.push({ mesh: wave, life: 0.85 });
-              },
-            });
-          } else {
-            mesh.position.set(x, 0, z);
-          }
+        }
+        const previous = prevMap.get(p.id);
+        if (animateAction && previous && (previous.row !== r || previous.col !== c)) {
+          controller.move({
+            mesh,
+            type: attacker?.id === p.id ? attacker.type : p.type,
+            faction: p.faction,
+            from: boardToWorld(previous.row, previous.col),
+            to: { x, z },
+            capture: Boolean(capture && attacker?.id === p.id),
+            castle: action?.kind === 'castle',
+            warp: actionEvent?.type === 'warp_jump' && actionEvent.from?.row === previous.row &&
+              actionEvent.from.col === previous.col && p.type === 'n' && p.faction === 'future',
+          });
+        } else if (!controller.isMoving(mesh)) {
+          mesh.position.set(x, 0, z);
         }
         mesh.userData = { row: r, col: c };
 
         // Topple defeated King on Checkmate
         if (isMate && p.type === 'k' && p.color === gameState.turn) {
+          controller.stop(mesh);
           mesh.rotation.z = Math.PI / 2;
-          mesh.position.y = 0.25;
-        } else {
+          mesh.position.set(x, 0.25, z);
+        } else if (!controller.isMoving(mesh)) {
           mesh.rotation.z = 0;
         }
       }
     }
 
-    // Remove captured pieces & spawn ShardExplosionSystem + BoardCombatDecals + Bullet-Time on Queen capture
-    for (const [id, mesh] of pieceMeshesRef.current.entries()) {
-      if (!activeIds.has(id)) {
-        const pos = mesh.position.clone();
-        const meta = pieceMetaRef.current.get(id);
-        const pColor = meta ? getFactionParticleColor(meta.faction, meta.color) : 0xf97316;
-        shardSystemRef.current?.spawnExplosion(scene, pos.x, pos.z, pColor, pieceMeshesRef.current);
-        decalSystemRef.current?.spawnDecal(scene, pos.x, pos.z, pColor);
-        if (meta?.type === 'q') {
-          triggerBulletTimeImpact(1100);
+    for (const [id, mesh] of pieceMeshesRef.current) {
+      if (activeIds.has(id)) continue;
+      const previous = prevMap.get(id);
+      const meta = pieceMetaRef.current.get(id);
+      controller.stop(mesh);
+      if (animateAction && previous && meta && action && meta.color !== action.color) {
+        const at = boardToWorld(previous.row, previous.col);
+        const faction = attacker?.faction ?? actionEvent?.faction ?? action.faction;
+        controller.capture(mesh, at, faction, direction, capture && attacker ? attacker.type : undefined);
+        if (faction === 'medieval' || faction === 'alien') {
+          decalSystemRef.current?.spawnDecal(scene, at.x, at.z, faction === 'alien' ? 0x10b981 : 0xf59e0b);
+          if (faction === 'medieval') for (const [otherId, target] of pieceMeshesRef.current) {
+            if (!activeIds.has(otherId)) continue;
+            const dx = target.position.x - at.x;
+            const dz = target.position.z - at.z;
+            const distance = Math.hypot(dx, dz);
+            if (distance > 0.3 && distance < 1.45) controller.knockback(target, direction ?? Math.atan2(dz, dx), 0.10);
+          }
         }
-        group.remove(mesh);
-        pieceMeshesRef.current.delete(id);
-        pieceMetaRef.current.delete(id);
-        pieceDataRef.current.delete(id);
-
-        // 3D shockwave ring on board plane
-        const wave = new THREE.Mesh(
-          new THREE.RingGeometry(0.18, 0.28, 28),
-          new THREE.MeshBasicMaterial({
-            color: pColor,
-            side: THREE.DoubleSide,
-            transparent: true,
-            opacity: 0.9,
-            blending: THREE.AdditiveBlending,
-          })
-        );
-        wave.rotation.x = -Math.PI / 2;
-        wave.position.set(pos.x, 0.03, pos.z);
-        scene.add(wave);
-        shockwavesRef.current.push({ mesh: wave, life: 1 });
+        if (meta.type === 'q') triggerBulletTimeImpact(1100);
+      } else {
+        disposeDynamicPieceGroup(mesh);
       }
+      pieceMeshesRef.current.delete(id);
+      pieceMetaRef.current.delete(id);
+      pieceDataRef.current.delete(id);
     }
 
-    selectedIdRef.current = selectedSquare
-      ? displayBoard[selectedSquare.row]?.[selectedSquare.col]?.id ?? null
-      : null;
-
     prevBoardRef.current = displayBoard.map((row) => row.map((p) => (p ? { ...p } : null)));
-  }, [displayBoard, gameState.gameMode, gameState.turn, isMate]);
+  }, [displayBoard, gameState.gameMode, gameState.turn, gameState.moveHistory, isMate, isViewingHistory, actionEvent]);
+
+  useEffect(() => {
+    selectedIdRef.current = selectedSquare ? displayBoard[selectedSquare.row][selectedSquare.col]?.id ?? null : null;
+  }, [displayBoard, selectedSquare]);
 
   // Selection, Legal Move discs, Hint & Ability target markers
   const markerData = useMemo(
@@ -934,7 +758,6 @@ export const ChessBoard3D: React.FC<Props> = ({
   useEffect(() => {
     const mGroup = markersGroupRef.current;
     if (!mGroup) return;
-    while (mGroup.children.length > 0) mGroup.remove(mGroup.children[0]);
 
     const addDisc = (r: number, c: number, radius: number, color: number, opacity = 0.7) => {
       const { x, z } = boardToWorld(r, c);
@@ -980,7 +803,16 @@ export const ChessBoard3D: React.FC<Props> = ({
       addDisc(markerData.hintMove.from.row, markerData.hintMove.from.col, 0.44, 0x81b64c, 0.45);
       addDisc(markerData.hintMove.to.row, markerData.hintMove.to.col, 0.44, 0x81b64c, 0.55);
     }
-  }, [markerData]);
+    return () => {
+      for (const child of [...mGroup.children]) {
+        if (child instanceof THREE.Mesh) {
+          child.geometry.dispose();
+          (child.material as THREE.Material).dispose();
+        }
+        mGroup.remove(child);
+      }
+    };
+  }, [markerData, colorblindMode]);
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#040814]">
@@ -997,4 +829,4 @@ export const ChessBoard3D: React.FC<Props> = ({
       )}
     </div>
   );
-};
+});

@@ -39,6 +39,9 @@ interface Props {
   abilityBadgeSq: { square: Coord; kind: 'ability' | 'overpowered' } | null;
   comicPop: { id: string; square: Coord; text: string; color: string } | null;
   shakeTrigger: number;
+  premove?: { from: Coord; to: Coord } | null;
+  premoveSource?: Coord | null;
+  pinFeedback: { squares: Coord[]; id: number } | null;
   onSquareClick: (coord: Coord) => void;
   onPieceDrop: (from: Coord, to: Coord) => void;
 }
@@ -100,6 +103,9 @@ export const ChessBoard: React.FC<Props> = ({
   abilityBadgeSq,
   comicPop,
   shakeTrigger,
+  premove,
+  premoveSource,
+  pinFeedback,
   onSquareClick,
   onPieceDrop,
 }) => {
@@ -142,7 +148,6 @@ export const ChessBoard: React.FC<Props> = ({
 
     if (
       !isViewingHistory &&
-      turn === 'w' &&
       piece &&
       piece.color === 'w' &&
       abilityTargets.length === 0 &&
@@ -366,6 +371,10 @@ export const ChessBoard: React.FC<Props> = ({
                 style={{ backgroundColor: baseBg }}
                 className="relative flex items-center justify-center cursor-pointer"
               >
+                {(isSame(premove?.from ?? premoveSource ?? null, r, c) || isSame(premove?.to ?? null, r, c)) && (
+                  <div className="pointer-events-none absolute inset-0 ring-2 ring-inset ring-sky-300 bg-sky-400/20" />
+                )}
+
                 {(selected || isLastMoveSq) && (
                   <div
                     className="pointer-events-none absolute inset-0"
@@ -377,6 +386,16 @@ export const ChessBoard: React.FC<Props> = ({
                         ? 'inset 0 0 0 2px rgba(56, 189, 248, 0.75)'
                         : undefined,
                     }}
+                  />
+                )}
+
+                {pinFeedback?.squares.some((square) => isSame(square, r, c)) && (
+                  <motion.div
+                    className="pointer-events-none absolute inset-0 z-20 ring-2 ring-inset ring-[#ef4444]"
+                    key={pinFeedback.id}
+                    initial={{ opacity: 0.8 }}
+                    animate={{ opacity: 0 }}
+                    transition={{ duration: 0.6 }}
                   />
                 )}
 

@@ -30,7 +30,7 @@ import type {
   FactionId,
   Piece,
 } from '../../engine/types';
-import { ABILITIES, FACTIONS, PIECE_LABELS, getAbilityForPiece } from '../../engine/factions';
+import { ABILITIES, FACTIONS, PIECE_LABELS } from '../../engine/factions';
 import { FactionPieceSVG } from '../pieces/FactionPieceSVG';
 import { CheckReticleIcon } from '../icons/CustomIcons';
 
@@ -174,7 +174,7 @@ export const Studio3DHud: React.FC<Props> = ({
   onCancelAbility,
   showBossPhase2Banner,
 }) => {
-  const abilityId = inspectedPiece ? getAbilityForPiece(inspectedPiece.faction, inspectedPiece.type) : null;
+  const abilityId = inspectedPiece?.abilityId;
   const ability = abilityId ? ABILITIES[abilityId] : null;
   const canUseAbility = Boolean(
     inspectedPiece &&
@@ -194,7 +194,7 @@ export const Studio3DHud: React.FC<Props> = ({
             onClick={() => onChangeViewMode('3d')}
             className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
               viewMode === '3d'
-                ? 'bg-[#81b64c] text-white shadow-sm'
+                ? 'bg-[#81b64c] text-[#111b0d] shadow-sm'
                 : 'text-slate-300 hover:bg-white/10'
             }`}
           >
@@ -204,7 +204,7 @@ export const Studio3DHud: React.FC<Props> = ({
             onClick={() => onChangeViewMode('free3d')}
             className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
               viewMode === 'free3d'
-                ? 'bg-[#81b64c] text-white shadow-sm'
+                ? 'bg-[#81b64c] text-[#111b0d] shadow-sm'
                 : 'text-slate-300 hover:bg-white/10'
             }`}
           >

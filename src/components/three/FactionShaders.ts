@@ -103,3 +103,16 @@ export function createLaserBeamShaderMaterial(colorHex = '#06b6d4'): THREE.Shade
     `,
   });
 }
+
+export function addFactionRim(material: THREE.MeshPhysicalMaterial, color: THREE.ColorRepresentation) {
+  const tint = new THREE.Color(color);
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.factionRim = { value: tint };
+    shader.fragmentShader = 'uniform vec3 factionRim;\n' + shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `float edge = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
+      outgoingLight += factionRim * edge * 0.28;
+      #include <opaque_fragment>`
+    );
+  };
+}
