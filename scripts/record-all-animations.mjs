@@ -1,9 +1,11 @@
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 
 const URL = 'http://localhost:5173/';
-const OUT_DIR = path.resolve('qa-videos');
+const versionTag = process.argv[2]?.trim();
+const OUT_DIR = versionTag ? path.resolve('qa-screenshots', versionTag) : path.resolve('qa-screenshots');
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
 const BROWSER_EXE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
@@ -15,7 +17,31 @@ const LAUNCH_ARGS = [
   '--no-sandbox',
 ];
 
-// Project 3D board square (row 0..7, col 0..7) to 1920x1080 screen pixel for cameraPreset 1 (0, 9.0, 8.8) -> (0, 0, 0), fov 42
+async function isServerUp() {
+  try {
+    const res = await fetch(URL);
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function ensureDevServer() {
+  if (await isServerUp()) return null;
+  console.log('Starting Vite dev server on :5173...');
+  const child = spawn('npm.cmd', ['run', 'dev', '--', '--port', '5173'], {
+    stdio: 'ignore',
+    shell: true,
+    detached: false,
+  });
+  for (let i = 0; i < 40; i++) {
+    if (await isServerUp()) return child;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error('Vite dev server did not start within 20s');
+}
+
+// Project 3D board square (row 0..7, col 0..7) to 1920x1080 screen pixel inside center stage
 function projectBoardSquare1080p(row, col) {
   const wx = col - 3.5;
   const wy = 0.05;
@@ -24,13 +50,11 @@ function projectBoardSquare1080p(row, col) {
   const cy = 9.0;
   const cz = 8.8;
 
-  // Forward vector from camera to origin
   const fLen = Math.hypot(-cx, -cy, -cz);
   const fx = -cx / fLen;
   const fy = -cy / fLen;
   const fz = -cz / fLen;
 
-  // Right = normalize(cross(forward, worldUp(0,1,0)))
   let rx = fy * 0 - fz * 1;
   let ry = fz * 0 - fx * 0;
   let rz = fx * 1 - fy * 0;
@@ -39,7 +63,6 @@ function projectBoardSquare1080p(row, col) {
   ry /= rLen;
   rz /= rLen;
 
-  // Camera Up = cross(right, forward)
   const ux = ry * fz - rz * fy;
   const uy = rz * fx - rx * fz;
   const uz = rx * fy - ry * fx;
@@ -63,205 +86,97 @@ function projectBoardSquare1080p(row, col) {
   };
 }
 
-async function recordClip(filename, fn) {
-  const target = path.join(OUT_DIR, filename);
-  if (fs.existsSync(target) && fs.statSync(target).size > 100000 && !filename.startsWith('v4-06-')) {
-    console.log(`KEEP_RECENT: ${target} (${fs.statSync(target).size} bytes)`);
-    return;
-  }
-  const browser = await chromium.launch({
-    executablePath: BROWSER_EXE,
-    headless: true,
-    args: LAUNCH_ARGS,
-  });
-  const context = await browser.newContext({
-    viewport: { width: 1920, height: 1080 },
-    recordVideo: {
-      dir: OUT_DIR,
-      size: { width: 1920, height: 1080 },
-    },
-  });
-  const page = await context.newPage();
-  const startMs = Date.now();
-
-  try {
-    await page.goto(URL, { waitUntil: 'domcontentloaded' });
-    await page.getByRole('button', { name: /Campaña narrativa/i }).waitFor({ state: 'visible', timeout: 15000 });
-    await page.waitForTimeout(1500);
-    await fn(page);
-    await page.waitForTimeout(1500);
-  } finally {
-    const video = page.video();
-    await context.close();
-    const durationSec = Number(((Date.now() - startMs) / 1000).toFixed(1));
-    if (video) {
-      const target = path.join(OUT_DIR, filename);
-      if (fs.existsSync(target)) fs.unlinkSync(target);
-      await video.saveAs(target);
-      const rawPath = await video.path();
-      if (rawPath && rawPath !== target && fs.existsSync(rawPath)) {
-        try {
-          fs.unlinkSync(rawPath);
-        } catch {
-          // Ignore cleanup lock
-        }
-      }
-      const bytes = fs.existsSync(target) ? fs.statSync(target).size : 0;
-      console.log(`RECORDED: ${target} (${bytes} bytes, ~${durationSec}s)`);
-    }
-    await browser.close();
-  }
-}
-
 async function clickBoard3DSquare(page, row, col) {
   const pt = projectBoardSquare1080p(row, col);
   await page.mouse.click(pt.x, pt.y);
   await page.waitForTimeout(320);
 }
 
-// 1. Lobby (Figma Brand Manual) & Animated Campaign
-await recordClip('v4-01-lobby-marca-figma-y-campana.webm', async (page) => {
-  await page.getByRole('button', { name: /02 · VALDRIS/i }).click();
-  await page.waitForTimeout(900);
-  await page.getByRole('button', { name: /03 · XYLAR/i }).click();
-  await page.waitForTimeout(900);
-  await page.getByRole('button', { name: /01 · HORIZONTE/i }).click();
-  await page.waitForTimeout(900);
-  await page.getByRole('button', { name: /Campaña narrativa/i }).click();
+async function saveShot(page, filename) {
+  const target = path.join(OUT_DIR, filename);
+  await page.screenshot({ path: target, type: 'png', timeout: 60000 });
+  const bytes = fs.statSync(target).size;
+  console.log(`SAVED_SCREENSHOT: ${target} (${bytes} bytes)`);
+}
+
+const serverProc = await ensureDevServer();
+const browser = await chromium.launch({
+  executablePath: BROWSER_EXE,
+  headless: true,
+  args: LAUNCH_ARGS,
+});
+
+const context = await browser.newContext({
+  viewport: { width: 1920, height: 1080 },
+});
+const page = await context.newPage();
+
+try {
+  // 01-lobby.png
+  await page.goto(URL, { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: /Campaña narrativa/i }).waitFor({ state: 'visible', timeout: 20000 });
+  await page.waitForTimeout(3500);
+  await saveShot(page, '01-lobby.png');
+
+  // 02-campana.png
+  await page.getByRole('button', { name: /Campaña narrativa/i }).click({ force: true });
   await page.getByTestId('campaign-conduit-map').waitFor({ state: 'visible', timeout: 25000 });
-  await page.waitForTimeout(1200);
-  await page.getByRole('button', { name: /Juramento de Hierro y Ceniza/i }).click();
-  await page.waitForTimeout(2100);
-  await page.getByRole('button', { name: /Protocolo Horizonte/i }).click();
-  await page.waitForTimeout(2100);
-});
+  await page.waitForTimeout(2500);
+  await saveShot(page, '02-campana.png');
 
-// 2. MatchLoadingScreen & 3D Arena Entries (no intermediate VS screen)
-await recordClip('v4-02-carga-y-entradas-arenas.webm', async (page) => {
-  await page.getByRole('button', { name: /Duelo táctico vs IA/i }).click();
-  await page.waitForTimeout(400);
+  // 03-hud-3d.png
+  await page.getByRole('button', { name: /Volver/i }).click({ force: true });
+  await page.waitForTimeout(600);
   await page.getByRole('button', { name: /Iniciar partida/i }).click({ force: true });
-  await page.waitForTimeout(4500);
-  await page.getByTitle('Escenario: Obsidiana').click({ force: true });
-  await page.waitForTimeout(2600);
-  await page.getByTitle('Escenario: Colmena').click({ force: true });
-  await page.waitForTimeout(2600);
-  await page.getByTitle('Escenario: Archivo').click({ force: true });
-  await page.waitForTimeout(2200);
-});
+  await page.waitForTimeout(5500);
+  await saveShot(page, '03-hud-3d.png');
 
-// 3. Chess.com Pro HUD & 3D Piece Locomotion across Factions
-await recordClip('v4-03-hud-chesscom-y-piezas-3d-nitidas.webm', async (page) => {
-  await page.getByRole('button', { name: /Duelo táctico vs IA/i }).click();
-  await page.waitForTimeout(300);
-  await page.locator('select').nth(2).selectOption('medieval');
-  await page.getByRole('button', { name: /Iniciar partida/i }).click({ force: true });
-  await page.waitForTimeout(4500);
-
-  // Pawn e2 -> e4
+  // 04-habilidad-activa.png
   await clickBoard3DSquare(page, 6, 4);
   await clickBoard3DSquare(page, 4, 4);
   await page.waitForTimeout(1400);
-
-  // Knight g1 -> f3 (parabolic leap)
-  await clickBoard3DSquare(page, 7, 6);
-  await clickBoard3DSquare(page, 5, 5);
-  await page.waitForTimeout(1400);
-
-  // Bishop f1 -> c4
-  await clickBoard3DSquare(page, 7, 5);
-  await clickBoard3DSquare(page, 4, 2);
-  await page.waitForTimeout(1400);
-
-  // Castle e1 -> g1 (King + Rook)
-  await clickBoard3DSquare(page, 7, 4);
-  await clickBoard3DSquare(page, 7, 6);
-  await page.waitForTimeout(1500);
-});
-
-// 4. Active 3D Abilities & Boss Phase 2
-await recordClip('v4-04-habilidades-3d-reales-y-fase2.webm', async (page) => {
-  await page.getByRole('button', { name: /Duelo táctico vs IA/i }).click();
-  await page.waitForTimeout(300);
-  await page.getByRole('button', { name: /Iniciar partida/i }).click({ force: true });
-  await page.waitForTimeout(4500);
-
-  // Advance Pawn e2 -> e4 so Bishop c1 / Knight g1 has open targets
-  await clickBoard3DSquare(page, 6, 4);
-  await clickBoard3DSquare(page, 4, 4);
-  await page.waitForTimeout(1400);
-
-  // Trigger Knight Warp / Bishop Prism ability in 3D HUD if available
   await clickBoard3DSquare(page, 7, 6);
   await page.waitForTimeout(500);
   const activateBtn = page.getByRole('button', { name: /Activar/i });
   if (await activateBtn.isVisible().catch(() => false)) {
-    await activateBtn.click().catch(() => {});
-    await page.waitForTimeout(1400);
+    await activateBtn.click({ force: true }).catch(() => {});
+    await page.waitForTimeout(350);
   }
-
-  // Open Armory & Trigger Boss Phase 2 Totem Overload
-  await page.getByRole('button', { name: /^Menú$/i }).click();
-  await page.waitForTimeout(400);
-  await page.getByRole('button', { name: /Armero y archivo/i }).click();
-  await page.waitForTimeout(400);
-  await page.getByRole('button', { name: /Ejecuciones/i }).click();
-  await page.waitForTimeout(400);
-  await page.getByRole('button', { name: /Probar Cinemática Tótem Fase 2/i }).click();
-  await page.waitForTimeout(2600);
-});
-
-// 5. Promotion & 3D Checkmate Executions (Horizonte, Valdris, Xylar)
-await recordClip('v4-05-coronacion-y-mate-3d-destruccion.webm', async (page) => {
-  await page.getByRole('button', { name: /Armero y archivo/i }).click();
-  await page.waitForTimeout(350);
-  await page.getByRole('button', { name: /Ejecuciones/i }).click();
-  await page.waitForTimeout(450);
-
-  // Horizonte Checkmate (on real 3D board, auto-returns to FinisherGalleryModal after 3.5s)
-  await page.getByRole('button', { name: /Probar Cinemática Jaque Mate 3D/i }).click();
-  await page.waitForTimeout(4200);
-
-  // Valdris Checkmate (Queen finisher in FinisherGalleryModal)
-  const modal = page.locator('.fixed.inset-0.z-50');
-  await modal.waitFor({ state: 'visible', timeout: 40000 });
-  await modal.locator('div.grid button').nth(10).click();
-  await page.waitForTimeout(300);
-  await modal.getByRole('button', { name: /Probar Cinemática Jaque Mate 3D/i }).click();
-  await page.waitForTimeout(4200);
-
-  // Xylar Checkmate (Queen finisher in FinisherGalleryModal)
-  await modal.waitFor({ state: 'visible', timeout: 40000 });
-  await modal.locator('div.grid button').nth(16).click();
-  await page.waitForTimeout(300);
-  await modal.getByRole('button', { name: /Probar Cinemática Jaque Mate 3D/i }).click();
-  await page.waitForTimeout(4200);
-});
-
-// 6. 2D Tactical Edits, Check, Zoom Punch & Post-Game
-await recordClip('v4-06-tablero-2d-edits-zoom-y-coronacion.webm', async (page) => {
-  await page.getByRole('button', { name: /Duelo táctico vs IA/i }).click();
-  await page.waitForTimeout(300);
-  await page.getByRole('button', { name: /Iniciar partida/i }).click({ force: true });
-  await page.waitForTimeout(4500);
-
-  await page.getByRole('button', { name: /2D Táctico/i }).click({ force: true });
+  await saveShot(page, '04-habilidad-activa.png');
   await page.waitForTimeout(800);
 
-  async function move2D(fromSq, toSq) {
-    await page.locator(`[data-square="${fromSq}"]`).click();
-    await page.waitForTimeout(200);
-    await page.locator(`[data-square="${toSq}"]`).click();
-    await page.waitForTimeout(1200);
-  }
+  // 05-mate-3d.png
+  await page.getByRole('button', { name: /^Menú$/i }).click({ force: true });
+  await page.waitForTimeout(500);
+  await page.getByRole('button', { name: /Armero y archivo/i }).click({ force: true });
+  await page.waitForTimeout(500);
+  await page.getByRole('button', { name: /Ejecuciones/i }).click({ force: true });
+  await page.waitForTimeout(500);
+  await page.getByRole('button', { name: /Probar Cinemática Jaque Mate 3D/i }).click({ force: true });
+  await page.waitForTimeout(1600);
+  await saveShot(page, '05-mate-3d.png');
+  await page.waitForTimeout(3000);
 
-  await move2D('e2', 'e4');
-  await move2D('f1', 'c4');
-  await move2D('d1', 'h5');
-  await move2D('c4', 'f7');
+  // 06-tablero-2d.png
+  await page.goto(URL, { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: /Iniciar partida/i }).waitFor({ state: 'visible', timeout: 20000 });
+  await page.getByRole('button', { name: /Iniciar partida/i }).click({ force: true });
+  await page.waitForTimeout(4500);
+  await page.getByRole('button', { name: /2D Táctico/i }).click({ force: true });
+  await page.waitForTimeout(800);
+  await page.locator('[data-square="e2"]').click();
+  await page.waitForTimeout(180);
+  await page.locator('[data-square="e4"]').click();
+  await page.waitForTimeout(1100);
+  await page.locator('[data-square="f1"]').click();
+  await page.waitForTimeout(180);
+  await page.locator('[data-square="c4"]').click();
+  await page.waitForTimeout(600);
+  await saveShot(page, '06-tablero-2d.png');
+} finally {
+  await context.close();
+  await browser.close();
+  if (serverProc) serverProc.kill();
+}
 
-  await page.getByRole('button', { name: /Rendirse/i }).click();
-  await page.waitForTimeout(1400);
-});
-
-console.log('ALL_6_QA_VIDEOS_RECORDED_SUCCESSFULLY');
+console.log(`ALL_6_QA_SCREENSHOTS_CAPTURED -> ${OUT_DIR}`);
