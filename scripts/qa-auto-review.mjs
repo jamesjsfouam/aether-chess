@@ -1,42 +1,58 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const versionTag = process.argv[2]?.trim();
-const SHOTS_DIR = versionTag ? path.resolve('qa-screenshots', versionTag) : path.resolve('qa-screenshots');
-const API_KEY = process.env.GEMINI_API_KEY;
+function loadEnvKey() {
+  if (process.env.GEMINI_API_KEY) return process.env.GEMINI_API_KEY.trim();
+  for (const envFile of ['.env.local', '.env']) {
+    const p = path.resolve(envFile);
+    if (!fs.existsSync(p)) continue;
+    const lines = fs.readFileSync(p, 'utf8').split(/\r?\n/);
+    for (const line of lines) {
+      const m = line.match(/^\s*GEMINI_API_KEY\s*=\s*(.+?)\s*$/);
+      if (m) return m[1].replace(/^['"]|['"]$/g, '');
+    }
+  }
+  return '';
+}
+
+const targetArg = process.argv[2]?.trim();
+const SHOTS_DIR = targetArg ? path.resolve(targetArg) : path.resolve('qa-audit-v8');
+const API_KEY = loadEnvKey();
 
 if (!API_KEY) {
-  console.error('Missing GEMINI_API_KEY env var. Run: $env:GEMINI_API_KEY="..."; npm.cmd run qa:review');
+  console.error(
+    'Missing GEMINI_API_KEY. Set $env:GEMINI_API_KEY="..." or add GEMINI_API_KEY=... to .env.local'
+  );
   process.exit(1);
 }
 
-const files = [
-  '01-lobby.png',
-  '02-campana.png',
-  '03-hud-3d.png',
-  '04-habilidad-activa.png',
-  '05-mate-3d.png',
-  '06-tablero-2d.png',
-];
+const pngFiles = fs.existsSync(SHOTS_DIR)
+  ? fs
+      .readdirSync(SHOTS_DIR)
+      .filter((f) => f.toLowerCase().endsWith('.png'))
+      .sort()
+  : [];
+
+if (pngFiles.length === 0) {
+  console.error(`No PNG screenshots found in ${SHOTS_DIR}`);
+  process.exit(1);
+}
 
 const parts = [
   {
     text: `Eres el auditor visual QA de AETHER CHESS: FACTIONS (Sistema A-C / v1.1).
-Revisa estas 6 capturas 1920x1080 en orden:
-1. 01-lobby.png: Cuarto 3D cálido, rail izquierdo 300px, placas de facción y botón #C8963E.
-2. 02-campana.png: Fondo MegaKit 3D por capítulo, mapa de 6 nodos y dossier.
-3. 03-hud-3d.png: Piezas blancas nítidas sin over-bloom, sin calaveras flotantes, HUD 52px + 260px + 360px.
-4. 04-habilidad-activa.png: VFX 3D reales y sprites Kenney sobre el tablero.
-5. 05-mate-3d.png: Jaque mate 3D sobre tablero real con destrucción del Rey (cero pantalla negra).
-6. 06-tablero-2d.png: Tablero 2D unificado dentro del marco A-C / v1.1 con piezas derechas.
+Revisa estas ${pngFiles.length} capturas 1920x1080 en orden (${pngFiles.join(', ')}):
+- Verifica estética A-C / v1.1 (#121417, #1A1D23, #2A2F3A, #F4F1EA, #C8963E), cero emojis Unicode y cero texto recortado.
+- Verifica que el Lobby tenga salón 3D visible sin intersecciones ni props flotando.
+- Verifica Campaña, Armero, Torre de Ascensión, HUD 3D y Tablero 2D.
 
-Si todo está correcto, responde "QA_PASS" seguido de un resumen breve. Si hay defectos visuales, lístalos y redacta al final un bloque "## PROMPT PARA ANTIGRAVITY" listo para pegar.`,
+Si todo está correcto, responde exactamente "QA_PASS" seguido de un resumen breve.
+Si hay defectos visuales, lístalos con precisión y redacta al final un bloque "## PROMPT PARA ANTIGRAVITY" listo para ejecutar automáticamente.`,
   },
 ];
 
-for (const f of files) {
+for (const f of pngFiles) {
   const full = path.join(SHOTS_DIR, f);
-  if (!fs.existsSync(full)) continue;
   parts.push({
     inline_data: {
       mime_type: 'image/png',
@@ -58,7 +74,9 @@ if (!res.ok) {
 }
 
 const json = await res.json();
-const report = json.candidates?.[0]?.content?.parts?.map((p) => p.text).join('\n') ?? 'Empty response';
+const report =
+  json.candidates?.[0]?.content?.parts?.map((p) => p.text).join('\n') ??
+  'Empty response';
 const outReport = path.join(SHOTS_DIR, 'gemini-audit.md');
 fs.writeFileSync(outReport, report, 'utf8');
 console.log(report);
