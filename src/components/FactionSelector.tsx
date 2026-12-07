@@ -423,10 +423,22 @@ export function FactionSelector(props: Props) {
               <div className="flex h-8 items-center justify-center rounded-[2px] border border-[#2A2F3A] bg-[#121417] px-2 font-mono text-[11px] tabular-nums text-[#94A3B8]">
                 CLASIFICATORIA · {tcMeta.label.toUpperCase()}
               </div>
+              <div className="flex items-center justify-between pt-1 font-mono text-[10px] text-[#94A3B8]">
+                <span>A-C / v1.1 · Escritorio</span>
+                <span>60 FPS</span>
+              </div>
             </div>
           )}
         </footer>
       </aside>
+
+      {/* Top-Right Profile Plate (Figma 06 · Lobby / v1.1) */}
+      <div className="pointer-events-auto fixed top-5 right-6 z-10 hidden items-center gap-3 rounded-[2px] border border-[#2A2F3A] bg-[#121417]/95 px-3.5 py-2 sm:flex">
+        <ACEmblemIcon className="h-5 w-5 text-[#F4F1EA]" />
+        <span className="font-mono text-xs tabular-nums text-[#F4F1EA]">
+          ALBA_ROOK / 1816
+        </span>
+      </div>
 
       {/* Bottom-Right Official 3 Faction Plates over Live 3D Diorama */}
       {section === 'hub' && (

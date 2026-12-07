@@ -6,7 +6,7 @@ import { FACTIONS, WORLD_LORE } from '../engine/factions';
 import type { FactionId } from '../engine/types';
 import { AtmosphericBackdrop } from './AtmosphericBackdrop';
 import { LobbyStage3D } from './LobbyStage3D';
-import { AlienEmblemIcon, FutureEmblemIcon, MedievalEmblemIcon } from './icons/CustomIcons';
+import { ACEmblemIcon, AlienEmblemIcon, FutureEmblemIcon, MedievalEmblemIcon } from './icons/CustomIcons';
 import { ChapterIntroSequence } from './campaign/ChapterIntroSequence';
 import { UnitUnlockShowcase } from './campaign/UnitUnlockShowcase';
 
@@ -19,9 +19,15 @@ interface Props {
 type ChapterFaction = Exclude<FactionId, 'classic'>;
 
 const CHAPTER_COLORS: Record<ChapterFaction, string> = {
-  future: '#38bdf8',
-  medieval: '#f59e0b',
-  alien: '#10b981',
+  future: '#2B7FFF',
+  medieval: '#C8963E',
+  alien: '#1F8A70',
+};
+
+const CHAPTER_LABELS: Record<ChapterFaction, string> = {
+  future: '01 · HORIZONTE',
+  medieval: '02 · VALDRIS',
+  alien: '03 · XYLAR',
 };
 
 function ChapterEmblem({ faction, className }: { faction: ChapterFaction; className?: string }) {
@@ -97,34 +103,39 @@ export const StoryCampaign: React.FC<Props> = ({ cleared, onBack, onStart }) => 
         )}
       </AnimatePresence>
 
-      <section className="liquid-glass relative z-10 flex max-h-[94dvh] w-full max-w-[90rem] flex-col overflow-hidden rounded-3xl border border-white/15 bg-[#0b1019]/82 shadow-2xl backdrop-blur-[24px]">
-        {/* Header */}
-        <header className="flex flex-wrap items-center gap-4 border-b border-white/10 px-5 py-4">
+      <section className="relative z-10 flex max-h-[94dvh] w-full max-w-[90rem] flex-col overflow-hidden rounded-[2px] border border-[#2A2F3A] bg-[#121417]/94 backdrop-blur-md">
+        {/* Top Bar (Figma 07 · Campaña / v1.1) */}
+        <header className="flex flex-wrap items-center gap-4 border-b border-[#2A2F3A] bg-[#121417] px-5 py-3.5">
           <button
             type="button"
             onClick={onBack}
-            className="rounded-xl border border-white/20 bg-white/5 p-2 text-slate-200 transition hover:bg-white/15 cursor-pointer"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] px-3 text-xs font-medium text-[#94A3B8] transition hover:border-[#94A3B8] hover:text-[#F4F1EA] cursor-pointer"
             aria-label="Volver al menú"
           >
-            <ArrowLeft size={19} />
+            <ArrowLeft size={16} strokeWidth={1.75} />
+            Volver
           </button>
-          <div>
-            <div className="text-[10px] font-black uppercase tracking-[0.24em] text-sky-300">
+          <div className="min-w-0">
+            <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-[#94A3B8]">
               {WORLD_LORE.title} · {WORLD_LORE.nexusName}
             </div>
-            <h1 className="font-display text-xl font-black tracking-tight text-white sm:text-2xl">
-              Campaña Narrativa
+            <h1 className="font-display text-xl font-medium tracking-tight text-[#F4F1EA] sm:text-2xl">
+              Campaña / Archivo de operaciones
             </h1>
           </div>
           <div className="ml-auto flex items-center gap-3">
-            <span className="rounded-xl border border-white/15 bg-black/35 px-3 py-1.5 font-mono text-xs font-bold tabular-nums text-slate-200">
+            <span className="rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] px-3 py-1.5 font-mono text-xs tabular-nums text-[#F4F1EA]">
               {cleared} / {STORY_MISSIONS.length} misiones
             </span>
+            <div className="hidden items-center gap-2 rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] px-3 py-1.5 sm:flex">
+              <ACEmblemIcon className="h-4 w-4 text-[#F4F1EA]" />
+              <span className="font-mono text-xs tabular-nums text-[#94A3B8]">ALBA_ROOK / 1816</span>
+            </div>
           </div>
         </header>
 
         {/* Chapter Tabs */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-black/25 px-5 py-3">
+        <div className="flex flex-wrap items-center gap-2 border-b border-[#2A2F3A] bg-[#121417] px-5 py-3">
           {STORY_CHAPTERS.map((ch, idx) => {
             const active = idx === activeChapterIdx;
             const chCleared = STORY_MISSIONS.filter(
@@ -135,10 +146,11 @@ export const StoryCampaign: React.FC<Props> = ({ cleared, onBack, onStart }) => 
                 key={ch.faction}
                 type="button"
                 onClick={() => handleSelectChapter(idx)}
-                className={`flex items-center gap-2.5 rounded-xl border px-3.5 py-2 text-left transition cursor-pointer ${
+                style={{ borderColor: active ? CHAPTER_COLORS[ch.faction] : '#2A2F3A' }}
+                className={`flex min-h-[44px] items-center gap-2.5 rounded-[2px] border px-3.5 py-2 text-left transition cursor-pointer ${
                   active
-                    ? 'border-white/35 bg-white/12 text-white shadow-lg'
-                    : 'border-white/10 bg-white/5 text-slate-400 hover:border-white/20 hover:text-slate-200'
+                    ? 'bg-[#1A1D23] text-[#F4F1EA]'
+                    : 'bg-[#121417] text-[#94A3B8] hover:border-[#94A3B8] hover:text-[#F4F1EA]'
                 }`}
               >
                 <ChapterEmblem
@@ -146,11 +158,10 @@ export const StoryCampaign: React.FC<Props> = ({ cleared, onBack, onStart }) => 
                   className="h-5 w-5 shrink-0"
                 />
                 <div>
-                  <div className="text-[10px] font-black uppercase tracking-wider opacity-80">
-                    Capítulo {idx === 0 ? 'I' : idx === 1 ? 'II' : 'III'} ·{' '}
-                    <span className="tabular-nums">{chCleared}/6</span>
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-[#94A3B8]">
+                    {CHAPTER_LABELS[ch.faction]} · <span className="tabular-nums">{chCleared}/6</span>
                   </div>
-                  <div className="text-xs font-bold">{ch.title}</div>
+                  <div className="text-xs font-medium">{ch.title}</div>
                 </div>
               </button>
             );
@@ -303,10 +314,10 @@ export const StoryCampaign: React.FC<Props> = ({ cleared, onBack, onStart }) => 
               dossier={mission.unitDossier}
             />
 
-            <div className="rounded-2xl border border-white/10 bg-black/30 p-4 space-y-3">
-              <div className="flex items-center justify-between text-xs text-slate-300">
+            <div className="rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] p-4 space-y-3">
+              <div className="flex items-center justify-between text-xs text-[#94A3B8]">
                 <span>Piezas de facción activas</span>
-                <span className="font-mono font-bold tabular-nums text-white">
+                <span className="font-mono font-medium tabular-nums text-[#F4F1EA]">
                   {mission.unlockedPieceTypes.length} / 6
                 </span>
               </div>
@@ -314,7 +325,7 @@ export const StoryCampaign: React.FC<Props> = ({ cleared, onBack, onStart }) => 
                 type="button"
                 disabled={mission.id > cleared + 1}
                 onClick={() => onStart(mission)}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#81b64c] border-b-[3px] border-[#45753c] px-4 py-3 text-sm font-black uppercase tracking-wider text-[#10190c] transition hover:bg-[#a3d160] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[2px] bg-[#C8963E] px-4 py-3 text-sm font-medium text-[#121417] transition hover:bg-[#d6a348] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 {mission.id > cleared + 1
                   ? 'Completa la misión anterior'

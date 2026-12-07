@@ -190,6 +190,14 @@ export function buildArenaEnvironment(
     group.add(ring2);
     rings.push(ring2);
 
+    // Modular SciFi MegaKit perimeter columns
+    attachArenaProp(group, '/assets/models/arenas/horizonte/Column_Astra.gltf', 4.6, [
+      { x: -7.2, y: -0.25, z: -7.2, rotY: Math.PI / 4 },
+      { x: 7.2, y: -0.25, z: -7.2, rotY: -Math.PI / 4 },
+      { x: -7.2, y: -0.25, z: 7.2, rotY: (3 * Math.PI) / 4 },
+      { x: 7.2, y: -0.25, z: 7.2, rotY: -(3 * Math.PI) / 4 },
+    ]);
+
     // Deep space starfield
     const count = 420;
     const pos = new Float32Array(count * 3);
@@ -243,6 +251,14 @@ export function buildArenaEnvironment(
     stoneFloor.rotation.y = Math.PI / 8;
     stoneFloor.receiveShadow = true;
     group.add(stoneFloor);
+
+    // Medieval Village MegaKit perimeter stone corners & balconies
+    attachArenaProp(group, '/assets/models/arenas/valdris/Corner_ExteriorWide_Brick.gltf', 4.4, [
+      { x: -7.4, y: -0.2, z: -7.4, rotY: 0 },
+      { x: 7.4, y: -0.2, z: -7.4, rotY: -Math.PI / 2 },
+      { x: -7.4, y: -0.2, z: 7.4, rotY: Math.PI / 2 },
+      { x: 7.4, y: -0.2, z: 7.4, rotY: Math.PI },
+    ]);
 
     // Imported real gothic lanterns at the outer corners
     attachArenaProp(group, '/assets/arenas/sanctuary/sanctuary_lantern.glb', 1.5, [
