@@ -15,7 +15,9 @@
     "test:ai-endgame": "node scripts/test-ai-endgame.mjs",
     "preview": "vite preview",
     "test:legality": "node scripts/test-check-legality.mjs",
-    "qa:shots": "node scripts/record-all-animations.mjs"
+    "qa:shots": "node scripts/record-all-animations.mjs",
+    "qa:gallery": "node scripts/generate-qa-gallery.mjs",
+    "qa:review": "node scripts/qa-auto-review.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

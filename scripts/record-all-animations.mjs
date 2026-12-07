@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import { buildQaGalleryHtml } from './generate-qa-gallery.mjs';
 
 const URL = 'http://localhost:5173/';
 const versionTag = process.argv[2]?.trim();
@@ -179,4 +180,5 @@ try {
   if (serverProc) serverProc.kill();
 }
 
+buildQaGalleryHtml(OUT_DIR);
 console.log(`ALL_6_QA_SCREENSHOTS_CAPTURED -> ${OUT_DIR}`);
