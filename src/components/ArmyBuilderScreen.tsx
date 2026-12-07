@@ -5,6 +5,7 @@ import { Trash2 } from 'lucide-react';
 import {
   ABILITIES,
   FACTIONS,
+  FACTION_LORE_BIBLE,
   PIECE_LABELS,
   TACTICAL_ENERGY_BUDGET,
   UNIT_CATALOG_META,
@@ -154,6 +155,8 @@ export const ArmyBuilderScreen: React.FC<Props> = ({
 
   const inspectedMeta = UNIT_CATALOG_META[inspected.faction][inspected.type];
   const inspectedFactionMeta = FACTIONS[inspected.faction];
+  const inspectedBible = FACTION_LORE_BIBLE[inspected.faction];
+  const inspectedUnitLore = inspectedBible.units[inspected.type];
   const inspectedAbilityId = getAbilityForPiece(inspected.faction, inspected.type, gameMode);
   const inspectedAbility = inspectedAbilityId ? ABILITIES[inspectedAbilityId] : null;
   const inspectedTitle = getPieceDisplayName(gameMode, inspected.faction, inspected.type);
@@ -421,10 +424,19 @@ export const ArmyBuilderScreen: React.FC<Props> = ({
               </div>
             )}
 
-            {/* Immersive Lore */}
-            <p className="mt-2.5 rounded border border-[#2a2d36] bg-[#1a1c22] p-2.5 text-[11px] italic leading-relaxed text-[#b5b8c2]">
-              "{inspectedMeta.lore}"
-            </p>
+            {/* Immersive Lore Bible */}
+            <div className="mt-2.5 space-y-1.5 rounded border border-[#2a2d36] bg-[#1a1c22] p-2.5">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-sky-300/90">
+                {inspectedUnitLore.title} · {inspectedUnitLore.codename}
+              </div>
+              <p className="text-[11px] leading-relaxed text-[#d1d5db]">
+                {inspectedUnitLore.lore}
+              </p>
+              <p className="border-t border-white/10 pt-1.5 text-[10px] leading-snug text-[#9ca3af]">
+                <span className="font-bold text-slate-300">Doctrina ({inspectedBible.chapterTitle}):</span>{' '}
+                {inspectedBible.militaryDoctrine}
+              </p>
+            </div>
           </div>
 
           {/* Technical Ability Spec */}

@@ -45,6 +45,7 @@ interface Props {
   graphicsQuality?: 'ultra' | 'high' | 'medium' | 'power_saver';
   colorblindMode?: boolean;
   resetCameraSignal?: number;
+  campaignFlyInSignal?: number;
   flipped?: boolean;
   enableScreenShake?: boolean;
   isViewingHistory: boolean;
@@ -78,6 +79,7 @@ export const ChessBoard3D = memo(function ChessBoard3D({
   graphicsQuality = 'high',
   colorblindMode = false,
   resetCameraSignal = 0,
+  campaignFlyInSignal = 0,
   flipped = false,
   enableScreenShake = true,
   isViewingHistory,
@@ -550,6 +552,23 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     controls.target.set(0, 0, 0);
     controls.update();
   }, [resetCameraSignal, flipped]);
+
+  // 2.2s Pre-Match Campaign Orbital Fly-In over newly unlocked pieces
+  useEffect(() => {
+    if (!campaignFlyInSignal) return;
+    const cam = cameraRef.current;
+    const controls = controlsRef.current;
+    if (!cam || !controls) return;
+    const s = flipped ? -1 : 1;
+    cam.position.set(-4.2, 2.5, s * 4.8);
+    controls.target.set(0, 0.35, s * 2.1);
+    controls.update();
+    animateCameraCutscene(cam, { x: 2.8, y: 4.4, z: s * 5.8 }, 1.05, () => {
+      animateCameraCutscene(cam, { x: 0, y: 9.0, z: s * 8.8 }, 1.1);
+      controls.target.set(0, 0, 0);
+      controls.update();
+    });
+  }, [campaignFlyInSignal, flipped]);
 
   const actionEvent = gameState.actionEvent ?? gameState.lastEvent;
   useEffect(() => {

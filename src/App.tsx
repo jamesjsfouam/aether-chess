@@ -1,5 +1,7 @@
 import { StoryCampaign } from './components/StoryCampaign';
-import { LobbyStage3D } from './components/LobbyStage3D';
+import { AnimatePresence } from 'framer-motion';
+import { CampaignClashBanner } from './components/campaign/CampaignClashBanner';
+import { CampaignCommsToast, type CampaignCommsMessage } from './components/campaign/CampaignCommsToast';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
@@ -112,6 +114,14 @@ export function App() {
   const [showStory, setShowStory] = useState(false);
   const [storyCleared, setStoryCleared] = useState(loadStoryProgress);
   const [storyMission, setStoryMission] = useState<StoryMission | null>(null);
+  const [campaignFlyInSignal, setCampaignFlyInSignal] = useState(0);
+  const [showClashBanner, setShowClashBanner] = useState(false);
+  const [commsToast, setCommsToast] = useState<CampaignCommsMessage | null>(null);
+  const storyDialogueFlagsRef = useRef<{
+    ability: boolean;
+    majorCapture: boolean;
+    inCheck: boolean;
+  }>({ ability: false, majorCapture: false, inCheck: false });
   const [inTowerMap, setInTowerMap] = useState(false);
   const [showRelicDraft, setShowRelicDraft] = useState(false);
   const [campaignRun, setCampaignRun] = useState<CampaignRunState | null>(() =>
@@ -452,7 +462,70 @@ export function App() {
 
   const handleVSComplete = useCallback(() => {
     setShowVSScreen(false);
-  }, []);
+    if (storyMission) {
+      setCampaignFlyInSignal((n) => n + 1);
+      setShowClashBanner(true);
+    }
+  }, [storyMission]);
+
+  useEffect(() => {
+    if (!showClashBanner) return;
+    const t = window.setTimeout(() => setShowClashBanner(false), 2400);
+    return () => window.clearTimeout(t);
+  }, [showClashBanner]);
+
+  const showCommsMessage = useCallback(
+    (text: string, emotion: CampaignCommsMessage['emotion']) => {
+      if (!storyMission) return;
+      setCommsToast({
+        id: `comms_${Date.now()}`,
+        commanderName: storyMission.enemy,
+        faction: storyMission.rival,
+        text,
+        emotion,
+      });
+    },
+    [storyMission]
+  );
+
+  useEffect(() => {
+    if (!commsToast) return;
+    const t = window.setTimeout(() => setCommsToast(null), 4500);
+    return () => window.clearTimeout(t);
+  }, [commsToast]);
+
+  useEffect(() => {
+    if (!storyMission || isGameOver) return;
+    if (!storyDialogueFlagsRef.current.ability && gameState.stats.abilitiesUsed > 0) {
+      storyDialogueFlagsRef.current.ability = true;
+      showCommsMessage(storyMission.dialogues.onPlayerAbilityUsed, 'alert');
+      return;
+    }
+    if (
+      !storyDialogueFlagsRef.current.majorCapture &&
+      gameState.capturedByWhite.some((pt) => pt === 'n' || pt === 'b' || pt === 'r' || pt === 'q')
+    ) {
+      storyDialogueFlagsRef.current.majorCapture = true;
+      showCommsMessage(storyMission.dialogues.onFirstMajorCapture, 'alert');
+      return;
+    }
+    if (
+      !storyDialogueFlagsRef.current.inCheck &&
+      gameState.status === 'check' &&
+      gameState.turn === 'b'
+    ) {
+      storyDialogueFlagsRef.current.inCheck = true;
+      showCommsMessage(storyMission.dialogues.onEnemyInCheck, 'critical');
+    }
+  }, [
+    storyMission,
+    isGameOver,
+    gameState.stats.abilitiesUsed,
+    gameState.capturedByWhite,
+    gameState.status,
+    gameState.turn,
+    showCommsMessage,
+  ]);
 
   // Drift-free clock loop based on performance.now() (pauses during VS Screen, cinematic, or modals)
   useEffect(() => {
@@ -959,6 +1032,9 @@ export function App() {
     setAiFaction(newAiFaction);
     setStoryMission(mission);
     if (mission) setArenaEnv(mission.arena);
+    storyDialogueFlagsRef.current = { ability: false, majorCapture: false, inCheck: false };
+    setCommsToast(null);
+    setShowClashBanner(false);
     setShowStory(false);
     setPremove(null);
     setPremoveSource(null);
@@ -1455,32 +1531,14 @@ export function App() {
     playNext();
   }, [gameState.moveHistory, gameState.boardHistory.length, gameState.checkmateMeta, primaryFaction]);
 
-  const [storyDialogue, setStoryDialogue] = useState<string | null>(null);
-  useEffect(() => {
-    if (!storyMission || inSetup || showVSScreen || isGameOver || isViewingHistory) {
-      setStoryDialogue(null);
-      return;
-    }
-    const last = gameState.moveHistory.at(-1);
-    const line = !last ? storyMission.dialogue[0]
-      : gameState.turn === 'b' && gameState.status === 'check' ? storyMission.dialogue[2]
-      : last.color === 'w' && last.kind === 'capture' && gameState.capturedByWhite.at(-1) !== 'p' ? storyMission.dialogue[1] : null;
-    if (!line) return;
-    setStoryDialogue(line);
-  }, [storyMission, inSetup, showVSScreen, isGameOver, isViewingHistory, gameState.moveHistory, gameState.capturedByWhite, gameState.turn, gameState.status]);
-
-  useEffect(() => {
-    if (!storyDialogue) return;
-    const timer = window.setTimeout(() => setStoryDialogue(null), 3100);
-    return () => window.clearTimeout(timer);
-  }, [storyDialogue]);
-
   if (inSetup && showStory) {
-    return <>
-      <AtmosphericBackdrop faction={primaryFaction} />
-      <LobbyStage3D faction={primaryFaction} />
-      <StoryCampaign cleared={storyCleared} onBack={() => setShowStory(false)} onStart={startStoryMission} />
-    </>;
+    return (
+      <StoryCampaign
+        cleared={storyCleared}
+        onBack={() => setShowStory(false)}
+        onStart={startStoryMission}
+      />
+    );
   }
 
   if (inSetup) {
@@ -1580,11 +1638,6 @@ export function App() {
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#090d16] text-[#dad8d6] flex flex-col">
       <AtmosphericBackdrop faction={primaryFaction} />
-      {storyMission && storyDialogue && (
-        <div role="status" className="pointer-events-none fixed inset-x-0 top-16 z-30 mx-auto w-fit max-w-[80vw] rounded-xl border border-white/15 bg-slate-950/90 px-4 py-2 text-center text-sm text-slate-100">
-          <strong>{storyMission.enemy}</strong> · {storyDialogue}
-        </div>
-      )}
       {showVSScreen && (
         <VSScreen
           faction={primaryFaction}
@@ -1611,6 +1664,7 @@ export function App() {
               enableScreenShake={settings.enableScreenShake}
               colorblindMode={settings.colorblindMode}
               resetCameraSignal={resetCameraSignal}
+              campaignFlyInSignal={campaignFlyInSignal}
               flipped={flipped}
               isViewingHistory={isViewingHistory}
               selectedSquare={selectedSquare}
@@ -2134,12 +2188,20 @@ export function App() {
         </div>
       )}
 
-      {storyMission && isGameOver && gamePhase === 'post_game' && checkmateModalReady && (
-        <button className="fixed right-4 top-4 z-[60] rounded-lg bg-[#81b64c] px-4 py-2 font-bold text-slate-950" onClick={() => {
-          setShowStory(true);
-          setInSetup(true);
-        }}>{storyMission.id < STORY_MISSIONS.length && gameState.winner === 'w' ? 'Siguiente misión' : 'Mapa de campaña'}</button>
-      )}
+      <AnimatePresence>
+        {storyMission && showClashBanner && !showVSScreen && gamePhase === 'playing' && (
+          <CampaignClashBanner
+            playerFaction={storyMission.faction}
+            rivalFaction={storyMission.rival}
+            episodeTitle={`${storyMission.chapterTitle} · Episodio ${storyMission.level}`}
+            commanderName={storyMission.enemy}
+            openingLine={storyMission.dialogues.onMatchStart}
+          />
+        )}
+      </AnimatePresence>
+
+      {storyMission && gamePhase === 'playing' && <CampaignCommsToast message={commsToast} />}
+
       {isGameOver &&
         gamePhase === 'post_game' &&
         !isReplayingHighlights &&
@@ -2153,6 +2215,52 @@ export function App() {
           turnCount={gameState.fullmoveNumber}
           checkmateMeta={gameState.checkmateMeta}
           overpowered={gameMode === 'overpowered'}
+          storyContext={
+            storyMission
+              ? (() => {
+                  const nextMission =
+                    storyMission.id < STORY_MISSIONS.length
+                      ? STORY_MISSIONS[storyMission.id]
+                      : null;
+                  return {
+                    missionId: storyMission.id,
+                    chapterLevel: storyMission.level,
+                    chapterTitle: storyMission.chapterTitle,
+                    epilogueText:
+                      gameState.winner === 'w'
+                        ? storyMission.dialogues.onVictory
+                        : storyMission.dialogues.onDefeat,
+                    nextUnlockedUnitName:
+                      nextMission && nextMission.faction === storyMission.faction
+                        ? nextMission.unitDossier.unitName
+                        : undefined,
+                    nextUnlockedRole:
+                      nextMission && nextMission.faction === storyMission.faction
+                        ? nextMission.unlockedRole
+                        : undefined,
+                    nextMissionAvailable: Boolean(nextMission),
+                    onNextMission: nextMission
+                      ? () => {
+                          handleStartMatch(
+                            createPresetDeck(nextMission.faction),
+                            nextMission.difficulty,
+                            timeControl,
+                            'tactical',
+                            'boss1',
+                            'stockfish',
+                            nextMission.rival,
+                            nextMission
+                          );
+                        }
+                      : undefined,
+                    onOpenStoryMap: () => {
+                      setShowStory(true);
+                      setInSetup(true);
+                    },
+                  };
+                })()
+              : null
+          }
           campaignContext={
             opponentMode === 'campaign' && campaignRun
               ? {

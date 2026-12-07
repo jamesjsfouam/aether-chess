@@ -76,7 +76,7 @@ export function FactionSelector(props: Props) {
             <nav aria-label="Modos de juego" className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
               {cards.map(({ title, text, icon: Icon, color, art, select }) => (
                 <button key={title} onClick={select} className="group relative isolate flex min-h-36 flex-col justify-end overflow-hidden rounded-2xl border border-white/15 bg-[#151b26] p-4 text-left shadow-inner transition hover:border-white/45 focus-visible:outline-2 focus-visible:outline-sky-300 lg:min-h-[clamp(14rem,44vh,33rem)]">
-                  <img alt="" src={`/assets/pieces-25d/${art}.png`} className="pointer-events-none absolute -right-7 -top-9 -z-20 h-[115%] w-full select-none object-contain opacity-55 transition group-hover:scale-105 lg:-top-4" />
+                  <img alt="" src={`/assets/pieces/${art}.svg`} className="pointer-events-none absolute -right-7 -top-9 -z-20 h-[115%] w-full select-none object-contain opacity-55 transition group-hover:scale-105 lg:-top-4" />
                   <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-t from-[#0a0f18] via-[#0a0f18]/85 to-transparent" />
                   <Icon className="mb-2 h-6 w-6" style={{ color }} />
                   <span className="text-base font-extrabold leading-tight text-white md:text-lg">{title}</span>

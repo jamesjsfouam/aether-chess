@@ -168,75 +168,684 @@ const STORY_ROLES = ['p', 'n', 'b', 'r', 'q', 'k'] as const;
 
 type StoryFaction = Exclude<FactionId, 'classic'>;
 
+export interface MissionUnitDossier {
+  unitName: string;
+  codename: string;
+  history: string;
+  tacticalSummary: string;
+  synergyTip: string;
+}
+
+export interface MissionDialogues {
+  onMatchStart: string;
+  onPlayerAbilityUsed: string;
+  onFirstMajorCapture: string;
+  onEnemyInCheck: string;
+  onVictory: string;
+  onDefeat: string;
+}
+
 interface MissionText {
   title: string;
+  subtitle: string;
   unitLore: string;
   briefing: string;
+  prologue: readonly [string, string, string];
+  unitDossier: MissionUnitDossier;
   enemy: string;
-  dialogue: readonly [opening: string, capture: string, check: string];
+  dialogues: MissionDialogues;
 }
 
 interface StoryChapter {
   faction: StoryFaction;
   title: string;
+  motto: string;
   synopsis: string;
   rival: StoryFaction;
   arena: ArenaEnvironmentId;
+  midArena: ArenaEnvironmentId;
   finaleArena: ArenaEnvironmentId;
   missions: readonly MissionText[];
 }
 
 export const STORY_CHAPTERS: readonly StoryChapter[] = [
   {
-    faction: 'future', title: 'Protocolo Horizonte', rival: 'medieval', arena: 'orbital', finaleArena: 'obsidian',
-    synopsis: 'Una falla temporal parte el Archivo en seis futuros incompatibles. El Imperio necesita atravesar el cordón medieval antes de que la única ruta de evacuación desaparezca.',
+    faction: 'future',
+    title: 'Protocolo Horizonte',
+    motto: 'Orden geométrico sobre la entropía.',
+    rival: 'medieval',
+    arena: 'orbital',
+    midArena: 'quantum',
+    finaleArena: 'obsidian',
+    synopsis:
+      'Una fractura temporal divide El Tablero de Éter en seis líneas incompatibles. AURELIA autoriza el despliegue escalonado del Protocolo Horizonte para estabilizar el nexo frente a los Reinos de Valdris.',
     missions: [
-      { title: 'Señal de retorno', unitLore: 'Los Crono-Peones fueron los primeros en regresar de la falla. Su retroceso les permite ceder terreno sin abandonar un archivo de tiempo.', briefing: 'Gana el duelo. Amenaza el centro con dos peones y conserva una ruta de retroceso.', enemy: 'Vigía del Cordón', dialogue: ['Esta puerta se cerró hace tres inviernos.', 'Habéis encontrado una brecha.', 'No daré la orden de retirada.'] },
-      { title: 'La órbita baja', unitLore: 'El Caballo Warp nació como transporte de rescate. Usa su salto para cruzar la línea que fijaron los Crono-Peones y el pulso para frenar la respuesta.', briefing: 'Gana el duelo. Salta cerca de una pieza que defienda el centro para poder disputarlo.', enemy: 'Mariscal de la Puerta', dialogue: ['Mi línea no ha perdido un solo paso.', 'Cubrid el espacio que dejó mi escolta.', 'El patio sigue bajo nuestro mando.'] },
-      { title: 'Cristal de deriva', unitLore: 'El Alfil Prisma recupera mensajes refractados. Los peones fijan diagonales y el Caballo Warp distrae al defensor del borde.', briefing: 'Gana el duelo. Abre una diagonal hacia el borde antes de activar Refracción.', enemy: 'Custodia del Reflejo', dialogue: ['Aquí todo rayo devuelve una deuda.', 'La señal atravesó el espejo.', 'Sellad la cámara del archivo.'] },
-      { title: 'Ventana de disparo', unitLore: 'La Torre Orbital fue una baliza de navegación. El Prisma conduce al rival hacia las columnas que la torre puede fijar con su láser.', briefing: 'Gana el duelo. Fija una columna donde desviar al bloqueador deje al rival sin defensa.', enemy: 'Capitán del Umbral', dialogue: ['La pista se sostiene mientras yo esté aquí.', 'Una de mis rutas de salida ha caído.', 'Abortad el traslado, defended el trono.'] },
-      { title: 'Masa crítica', unitLore: 'La Dama Singularidad estabilizó una estación entera. Coordina sus empujes con el láser orbital para separar a un defensor de su línea.', briefing: 'Gana el duelo. Busca una captura que desplace al protector de la entrada.', enemy: 'Regente de la Frontera', dialogue: ['Contendré la tormenta en este patio.', 'Habéis roto la formación de hierro.', 'Si cedo, no quedará frontera.'] },
-      { title: 'Horizonte cero', unitLore: 'El soberano aprendió a levantar muros sobre instantes vacíos. La Matriz permite ganar el tiempo que necesitan la Torre y la Dama para cerrar rutas.', briefing: 'Vence a la comandante en su santuario. Reserva el muro para interponerlo durante un jaque o proteger la columna de salida.', enemy: 'Mariscal Sideria', dialogue: ['La frontera protege a quienes dejasteis atrás.', 'Ahora entiendo por qué cruzasteis.', 'Abrid el corredor. Aún quedan civiles.'] },
+      {
+        title: 'La Primera Chispa',
+        subtitle: 'Sector Perimetral Alpha · Ciudadela Orbital',
+        unitLore:
+          'Los Centinelas Vanguardia (Recon-01) fueron los primeros en regresar de la falla con núcleos pectoral cian capaces de revertir pasos temporales.',
+        briefing:
+          'Despliega tu vanguardia convencional y utiliza el Paso Crono de los peones para controlar el centro sin quedar expuesto.',
+        prologue: [
+          'En el sector perimetral de El Tablero de Éter, los sensores de Aethelgard-9 detectaron la primera distorsión entrópica proveniente de la Corona Rota.',
+          'El Protocolo de Simetría impide desplegar la flota pesada de golpe; solo las unidades de reconocimiento ligero pueden cruzar el umbral inicial sin colapsar la métrica local.',
+          'El Alto Mando de AURELIA autoriza la activación de la Unidad Recon-01: los Crono-Peones, cuya matriz pectoral cian permite retroceder un paso en el tiempo para sostener el frente.',
+        ],
+        unitDossier: {
+          unitName: 'Centinela Vanguardia',
+          codename: 'Unidad Recon-01',
+          history:
+            'Infantería autónoma de titanio-grafito diseñada para triangular coordenadas orbitales bajo fuego intenso.',
+          tacticalSummary:
+            'Paso Crono (Pasiva): Puede retroceder 1 casilla en vertical sin capturar y obtiene 1 carga de escudo de fase.',
+          synergyTip:
+            'Avanza dos peones en pareja para disputar el centro; si uno queda atacado, repliega con Paso Crono manteniendo la cadena.',
+        },
+        enemy: 'Vigía del Cordón',
+        dialogues: {
+          onMatchStart: 'Esta puerta se cerró hace tres inviernos. Ningún autómata cruzará el umbral.',
+          onPlayerAbilityUsed: 'Están retrocediendo sobre sus propias huellas... esa anomalía no estaba en los mapas.',
+          onFirstMajorCapture: 'Habéis encontrado una brecha en nuestra primera línea.',
+          onEnemyInCheck: 'Guardias, cerrad el acceso al trono. No daré la orden de retirada.',
+          onVictory: 'El perímetro ha caído. La red de sensores de AURELIA ya ilumina el siguiente sector.',
+          onDefeat: 'La entropía selló el corredor antes de completar la triangulación.',
+        },
+      },
+      {
+        title: 'Maniobra de Flanco',
+        subtitle: 'Corredor Gravitacional · Órbita Baja',
+        unitLore:
+          'El Interceptor Warp (Salto-V) pliega el espacio local mediante estabilizadores gravitacionales para sortear líneas defensivas cerradas.',
+        briefing:
+          'Combina la red de Crono-Peones con el salto de fase y pulso EMP del Caballo Warp para desarticular la vanguardia enemiga.',
+        prologue: [
+          'Superado el primer cordón, las murallas de acero estelar de Valdris bloquean el corredor gravitacional hacia los Nodos Primordiales.',
+          'Los vehículos convencionales quedarían atrapados frente a las picas medievales. AURELIA libera los planos de curvatura de la Unidad Salto-V.',
+          'Equipados con núcleos warp en el torso y visor óptico cian, los Caballos Warp saltan sobre líneas cerradas y congelan piezas adyacentes al aterrizar.',
+        ],
+        unitDossier: {
+          unitName: 'Interceptor Warp',
+          codename: 'Unidad Salto-V',
+          history:
+            'Chasis cinético ligero sin extremidades tradicionales, nacido para rescates en campos de escombros orbitales.',
+          tacticalSummary:
+            'Salto Warp EMP: Ejecuta saltos tácticos en L y emite una descarga electromagnética que inmoviliza amenazas cercanas.',
+          synergyTip:
+            'Usa a los Crono-Peones para fijar los peones rivales y lanza al Caballo Warp detrás de su estructura defensiva.',
+        },
+        enemy: 'Mariscal de la Puerta',
+        dialogues: {
+          onMatchStart: 'Mi línea no ha perdido un solo paso desde el Cataclismo. Adelante, máquinas.',
+          onPlayerAbilityUsed: '¡Ha desaparecido del aire y golpeado desde la retaguardia! Cubrid los flancos.',
+          onFirstMajorCapture: 'Habéis quebrado la escolta del bastión.',
+          onEnemyInCheck: 'El patio sigue bajo nuestro mando. Reagrupaos junto al estandarte.',
+          onVictory: 'Corredor asegurado. Los estabilizadores de Salto-V abren paso hacia la cámara óptica.',
+          onDefeat: 'La falange de Valdris resistió el asalto relámpago.',
+        },
+      },
+      {
+        title: 'Vectores de Poder',
+        subtitle: 'Cámara de Refracción · Archivo Cuántico',
+        unitLore:
+          'El Alfil Prisma (Óptica-IX) suspende un cristal refractario entre dos agujas magnéticas para proyectar haces láser diagonales.',
+        briefing:
+          'Abre diagonales limpias y activa Refracción Prismática para atravesar defensores y castigar la retaguardia rival.',
+        prologue: [
+          'Dentro del Archivo Cuántico, los escudos reflectantes de Valdris desvían los ataques frontales de nuestra vanguardia.',
+          'Para cortar las líneas de suministro diagonales, AURELIA autoriza el despliegue de la Unidad Óptica-IX: el Alfil Prisma.',
+          'Su cristal central canaliza energía de punto cero en haces coherentes capaces de doblar su trayectoria sobre objetivos bloqueados.',
+        ],
+        unitDossier: {
+          unitName: 'Alfil Prisma',
+          codename: 'Unidad Óptica-IX',
+          history:
+            'Unidad de artillería óptica calibrada para operar en cámaras de espejos cuánticos sin pérdida de potencia.',
+          tacticalSummary:
+            'Refracción Prismática: Proyecta un rayo coherente diagonal con capacidad de rebote o penetración táctica.',
+          synergyTip:
+            'Mientras el Caballo Warp distrae un flanco, alinea el Alfil Prisma sobre la diagonal mayor del Rey enemigo.',
+        },
+        enemy: 'Custodia del Reflejo',
+        dialogues: {
+          onMatchStart: 'Aquí todo rayo devuelve una deuda. Vuestros sensores se cegarán en esta cámara.',
+          onPlayerAbilityUsed: '¡La señal atravesó el espejo! Sus haces ignoran nuestra cobertura.',
+          onFirstMajorCapture: 'Habéis quebrado uno de los pilares de la custodia.',
+          onEnemyInCheck: 'Sellad la cámara del archivo. No dejéis que el prisma apunte al soberano.',
+          onVictory: 'Vectores calibrados. La red óptica ya enlaza directamente con nuestra artillería orbital.',
+          onDefeat: 'Los espejos de Valdris dispersaron el haz antes de fijar al objetivo.',
+        },
+      },
+      {
+        title: 'Muros Inquebrantables',
+        subtitle: 'Plataforma de Asedio · Ciudadela Orbital',
+        unitLore:
+          'El Bastión Aegis (Monolito-IV) despliega emisores hexagonales en sus flancos y fija columnas enteras bajo fuego láser orbital.',
+        briefing:
+          'Fija una columna abierta con la Torre Láser Orbital y coordina con el Alfil Prisma para atrapar al defensor.',
+        prologue: [
+          'A medio camino del santuario real, las líneas enemigas se atrincheran tras columnas fortificadas imposibles de romper con piezas menores.',
+          'Es momento de desplegar el blindaje pesado de la Unidad Monolito-IV: la Torre Láser Orbital.',
+          'Sus cuatro aletas hidráulicas anclan la plataforma mientras el núcleo superior marca columnas enteras para el impacto orbital.',
+        ],
+        unitDossier: {
+          unitName: 'Bastión Aegis',
+          codename: 'Unidad Monolito-IV',
+          history:
+            'Fortaleza móvil de contención diseñada originalmente para proteger reactores de punto cero en Aethelgard-9.',
+          tacticalSummary:
+            'Láser Orbital: Bloquea una línea ortogonal telegrapheada que desintegra objetivos enemigos al detonar.',
+          synergyTip:
+            'Combina el láser de la Torre en la columna abierta con un jaque lateral del Caballo Warp para impedir la huida.',
+        },
+        enemy: 'Capitán del Umbral',
+        dialogues: {
+          onMatchStart: 'La pista se sostiene mientras yo esté aquí. Ninguna torre móvil moverá este umbral.',
+          onPlayerAbilityUsed: 'Alerta de bombardeo orbital en la columna... ¡apartad las tropas de esa línea!',
+          onFirstMajorCapture: 'Una de mis rutas de salida ha caído bajo vuestro fuego.',
+          onEnemyInCheck: 'Abortad el traslado, defended el trono a toda costa.',
+          onVictory: 'Umbral despejado. Solo queda la guardia personal antes del núcleo del santuario.',
+          onDefeat: 'El bombardeo no bastó para derribar las murallas del umbral.',
+        },
+      },
+      {
+        title: 'La Heraldo Suprema',
+        subtitle: 'Antecámara del Nexo · Archivo Cuántico',
+        unitLore:
+          'La Ejecutora Singularidad (Valkiria-0) porta un halo dorsal fragmentado y núcleo de antimateria para alterar la gravedad del tablero.',
+        briefing:
+          'Usa el Pulso de Singularidad de la Dama junto al fuego cruzado de Torre y Alfil para fracturar la guardia real.',
+        prologue: [
+          'Las lecturas de energía indican que el comandante rival concentra todas sus reservas ante la puerta del Nodo Primordial.',
+          'AURELIA desbloquea el protocolo ofensivo supremo: la Unidad Valkiria-0, obra maestra de la ingeniería de antimateria.',
+          'Con su anillo orbital dorado y núcleo gravitacional, la Dama Singularidad manipula la posición de las piezas cercanas en un instante.',
+        ],
+        unitDossier: {
+          unitName: 'Ejecutora Singularidad',
+          codename: 'Unidad Valkiria-0',
+          history:
+            'Prototipo único construido alrededor de un micro-agujero negro estabilizado; su mera presencia curva la luz ambiental.',
+          tacticalSummary:
+            'Pulso de Singularidad: Genera un vórtice gravitacional que desplaza o castiga piezas enemigas en su radio.',
+          synergyTip:
+            'Usa el Pulso de Singularidad para atraer defensores hacia la línea del Láser Orbital de tu Torre.',
+        },
+        enemy: 'Regente de la Frontera',
+        dialogues: {
+          onMatchStart: 'Contendré la tormenta en este patio aunque tenga que fundir mi propia armadura.',
+          onPlayerAbilityUsed: 'La gravedad misma se dobla ante esa Dama... ¡mantened la formación!',
+          onFirstMajorCapture: 'Habéis roto la formación de hierro.',
+          onEnemyInCheck: 'Si cedo, no quedará frontera para proteger a los nuestros.',
+          onVictory: 'La antecámara está libre. El Núcleo Soberano desciende para el duelo definitivo.',
+          onDefeat: 'La Regente resistió la singularidad y cerró la antecámara.',
+        },
+      },
+      {
+        title: 'Soberanía Total',
+        subtitle: 'Santuario de Obsidiana · Duelo de Comandantes',
+        unitLore:
+          'El Núcleo Soberano (Arquitecto Prime) integra tres anillos giroscópicos concéntricos que despliegan la Matriz de Defensa absoluta.',
+        briefing:
+          'Comanda el ejército completo del Imperio del Futuro y derrota a la Mariscal Sideria en el Santuario de Obsidiana.',
+        prologue: [
+          'Has alcanzado el Santuario de Obsidiana, donde la Mariscal Sideria del Reino Medieval custodia el primer Nodo Primordial.',
+          'Por primera vez en la campaña, el Protocolo de Simetría permite el despliegue íntegro de las 6 unidades del Protocolo Horizonte.',
+          'El Arquitecto Prime entra en el tablero para dirigir la Matriz de Defensa y sellar la victoria de AURELIA.',
+        ],
+        unitDossier: {
+          unitName: 'Núcleo Soberano',
+          codename: 'Arquitecto Prime',
+          history:
+            'Nodo móvil de mando que alberga una fracción consciente de AURELIA dentro de tres anillos giroscópicos cian.',
+          tacticalSummary:
+            'Matriz de Defensa: Levanta barreras tácticas que protegen al Rey y bloquean líneas de jaque críticas.',
+          synergyTip:
+            'Reserva la Matriz de Defensa para neutralizar el contraataque enemigo mientras Dama y Torre ejecutan el mate.',
+        },
+        enemy: 'Mariscal Sideria',
+        dialogues: {
+          onMatchStart: 'La frontera protege a quienes dejasteis atrás. Demuestra si tu orden merece este Nodo.',
+          onPlayerAbilityUsed: 'Una matriz impenetrable... ahora entiendo por qué cruzasteis la falla.',
+          onFirstMajorCapture: 'Mi guardia cae, pero nuestro juramento sigue en pie.',
+          onEnemyInCheck: 'Abrid el corredor si caigo. Aún quedan civiles al otro lado.',
+          onVictory: 'Nodo Primordial estabilizado. Capítulo I completado: el Protocolo Horizonte prevalece.',
+          onDefeat: 'La Mariscal Sideria protegió el santuario. Reagrupa la flota e inténtalo de nuevo.',
+        },
+      },
     ],
   },
   {
-    faction: 'medieval', title: 'Juramento de Hierro y Ceniza', rival: 'alien', arena: 'obsidian', finaleArena: 'hive',
-    synopsis: 'La ceniza de la Forja guarda las voces de un reino extinto. El pacto de custodia se rompe cuando la colmena empieza a responder con los nombres de sus muertos.',
+    faction: 'medieval',
+    title: 'Juramento de Hierro y Ceniza',
+    motto: 'Voluntad templada en acero estelar.',
+    rival: 'alien',
+    arena: 'obsidian',
+    midArena: 'forge',
+    finaleArena: 'hive',
+    synopsis:
+      'La ceniza de la Forja guarda las voces de Valdris. Cuando la Mente Colmena de Xylar intenta asimilar el santuario, el Rey Aldric reúne a sus órdenes paso a paso.',
     missions: [
-      { title: 'La primera vigilia', unitLore: 'Los Escuderos llevan placas forjadas con nombres de los ausentes. Usa su primera carga para sostener la avanzada.', briefing: 'Gana el duelo. Disputa el centro con los peones que conservan escudo.', enemy: 'Eco de la Caldera', dialogue: ['Hemos oído esos nombres antes.', 'Ese silencio no estaba en el pacto.', 'No nos quitéis la última voz.'] },
-      { title: 'Pasos de hierro', unitLore: 'Los Caballeros Templarios se entrenan para seguir avanzando después del choque. Los escuderos mantienen abierto el paso de retorno.', briefing: 'Gana el duelo. Planea el segundo paso del Templario antes de su primera captura.', enemy: 'Guardia de Quitina', dialogue: ['Cada pisada revela vuestro flanco.', 'No contábamos con un segundo paso.', 'Retened la entrada a la crisálida.'] },
-      { title: 'El coro de las brasas', unitLore: 'Los Alfiles bendicen armaduras con ceniza de la Forja. Una bendición cubre al Caballero cuando gana una casilla que aún no puede defender.', briefing: 'Gana el duelo. Protege al aliado que pueda sostener una diagonal o interceptar un jaque.', enemy: 'Voz del Coro', dialogue: ['Vuestros rezos encuentran respuesta aquí.', 'Una parte del coro se ha apagado.', 'Escuchad antes de dar el golpe.'] },
-      { title: 'Mampostería viva', unitLore: 'Las Torres Baluarte conservan antiguos bastiones. Un alfil protege su despliegue mientras la infantería enemiga pierde rutas de ataque.', briefing: 'Gana el duelo. Usa la torre como ancla de una columna abierta.', enemy: 'Alcaide Muda', dialogue: ['Mis muros cambian con cada amanecer.', 'La torre ha encontrado un cimiento firme.', 'Sostened el arco interior.'] },
-      { title: 'Juramento de ascua', unitLore: 'La Dama del reino reunió a las casas tras la primera caída. Combina sus amenazas de largo alcance con una torre que corte la retirada.', briefing: 'Gana el duelo. Separa al comandante de su escolta antes de comprometer la Dama.', enemy: 'Custodio del Horno', dialogue: ['También nosotros juramos custodiar la ceniza.', 'Esa pieza guardaba nuestra tregua.', 'Llevad la memoria donde pueda respirarse.'] },
-      { title: 'La ceniza habla', unitLore: 'El Monarca Escudero conserva el derecho de llamar a la leva. Invoca un peón para cubrir el espacio que necesita la Dama al cerrar el duelo.', briefing: 'Derrota a la regente de la Colmena. Reserva una casilla adyacente para la leva.', enemy: 'Regente Umbral', dialogue: ['La memoria no reconoce vuestro blasón.', 'Ya conozco el precio de ese juramento.', 'Llevaos las voces. Dejadnos escuchar.'] },
+      {
+        title: 'La Primera Chispa',
+        subtitle: 'Muralla Exterior · Santuario de Obsidiana',
+        unitLore:
+          'Los Escuderos de la Guardia portan pavés frontal de acero estelar con el blasón de Valdris para resistir el primer impacto.',
+        briefing:
+          'Mantén la línea frontal usando el Escudo de Acero de los peones para absorber el primer intento de captura.',
+        prologue: [
+          'Las antorchas del Santuario de Obsidiana titilan ante un murmullo subterráneo: las esporas de Xylar están emergiendo bajo las losas antiguas.',
+          'El Rey Aldric ordena contener la brecha antes de que la colmena alcance la armería real.',
+          'Los primeros en responder al toque de corneta son los Escuderos de la Guardia, armados con escudos forjados en acero meteorítico.',
+        ],
+        unitDossier: {
+          unitName: 'Escudero de la Guardia',
+          codename: 'Vanguardia del Juramento',
+          history:
+            'Infantería pesada cuyos escudos llevan grabados los nombres de quienes cayeron en el Cataclismo de la Corona Rota.',
+          tacticalSummary:
+            'Escudo de Acero (Pasiva): La primera vez que una pieza rival intenta capturar al peón, rebota y el escudo se rompe.',
+          synergyTip:
+            'Coloca dos Escuderos en casillas centrales clave para forzar al rival a gastar dos tiempos si desea abrir la posición.',
+        },
+        enemy: 'Eco de la Caldera',
+        dialogues: {
+          onMatchStart: 'Hemos oído esos nombres antes. Pronto vuestro acero será quitina nuestra.',
+          onPlayerAbilityUsed: '¡Nuestras garras rebotaron contra su escudo dorado! Reforzad el ataque.',
+          onFirstMajorCapture: 'Ese silencio no estaba en el pacto de la colmena.',
+          onEnemyInCheck: 'No nos quitéis la última voz del nido.',
+          onVictory: 'La muralla exterior resiste. Las caballerizas de hierro abren sus portones.',
+          onDefeat: 'La vanguardia fue superada por la marea larvaria.',
+        },
+      },
+      {
+        title: 'Maniobra de Flanco',
+        subtitle: 'Calzada de Ceniza · Santuario de Obsidiana',
+        unitLore:
+          'El Paladín de Carga (Orden del Grifo de Hierro) viste testera dorada y ejecuta un paso templario adicional tras golpear.',
+        briefing:
+          'Aprovecha el Paso Templario del Caballo tras capturar o avanzar para encadenar amenazas dobles en el mismo flanco.',
+        prologue: [
+          'La infestación avanza por los flancos de la Calzada de Ceniza buscando rodear a nuestros escuderos.',
+          'La Orden del Grifo de Hierro recibe autorización para cabalgar fuera de la fortaleza.',
+          'Con sus gualdrapas heráldicas y testera afilada, el Caballo Templario rompe líneas enemigas y reposiciona tras cada carga.',
+        ],
+        unitDossier: {
+          unitName: 'Paladín de Carga',
+          codename: 'Orden del Grifo de Hierro',
+          history:
+            'Caballeros juramentados que templan sus monturas con ceniza sagrada para no vacilar ante horrores abisales.',
+          tacticalSummary:
+            'Paso Templario: Tras ejecutar su salto en L, puede realizar 1 paso ortogonal táctico adicional.',
+          synergyTip:
+            'Apoya la carga del Paladín sobre las casillas protegidas por los Escuderos de la Guardia.',
+        },
+        enemy: 'Guardia de Quitina',
+        dialogues: {
+          onMatchStart: 'Cada pisada de vuestro hierro revela vuestro flanco a la colmena.',
+          onPlayerAbilityUsed: '¡No contábamos con un segundo paso tras la carga! Cerrad las filas.',
+          onFirstMajorCapture: 'La coraza ha cedido ante el acero estelar.',
+          onEnemyInCheck: 'Retened la entrada a la crisálida a toda costa.',
+          onVictory: 'Flanco purgado. El cónclave de la llama se suma a la marcha.',
+          onDefeat: 'Los acechadores de Xylar interceptaron la carga de caballería.',
+        },
+      },
+      {
+        title: 'Vectores de Poder',
+        subtitle: 'Atrio de la Forja · Forja Estelar',
+        unitLore:
+          'El Inquisidor Solar (Cónclave de la Llama Eterna) porta mitra gótica y báculo con gema ámbar para bendecir a sus aliados.',
+        briefing:
+          'Usa la Bendición del Alfil Inquisidor para volver inmune a una pieza clave en territorio hostil.',
+        prologue: [
+          'Dentro de la Forja Estelar, las esporas psíquicas oscurecen las diagonales y amenazan con corromper a nuestros paladines.',
+          'El Cónclave de la Llama Eterna envía a sus Inquisidores Solares para consagrar el campo de batalla.',
+          'Su báculo reliquia proyecta fuego ámbar que otorga inmunidad temporal a los campeones de Valdris.',
+        ],
+        unitDossier: {
+          unitName: 'Inquisidor Solar',
+          codename: 'Cónclave de la Llama Eterna',
+          history:
+            'Clérigos-guerreros que custodian la llama primordial capaz de purificar cualquier corrupción orgánica.',
+          tacticalSummary:
+            'Bendición Solar: Otorga inmunidad temporal a una pieza aliada para sostener diagonales o ataques decisivos.',
+          synergyTip:
+            'Bendice al Caballo Templario antes de lanzarlo al corazón del campamento enemigo.',
+        },
+        enemy: 'Voz del Coro',
+        dialogues: {
+          onMatchStart: 'Vuestros rezos encuentran eco aquí, pero la mente colmena nunca duerme.',
+          onPlayerAbilityUsed: '¡Esa luz ámbar quema nuestras esporas! No podemos tocar a su campeón.',
+          onFirstMajorCapture: 'Una parte del coro sináptico se ha apagado.',
+          onEnemyInCheck: 'Escuchad la colmena antes de dar el golpe final.',
+          onVictory: 'Las diagonales arden con fuego consagrado. Llegan los ingenieros de asedio.',
+          onDefeat: 'La penumbra del coro apagó la llama del cónclave.',
+        },
+      },
+      {
+        title: 'Muros Inquebrantables',
+        subtitle: 'Crisol de Hierro · Forja Estelar',
+        unitLore:
+          'El Torreón de Asedio (Baluarte de Valdris) combina mampostería reforzada y rastrillo de oro viejo para anclar columnas enteras.',
+        briefing:
+          'Despliega la Torre Baluarte con armadura reforzada para dominar las columnas abiertas y frenar la infestación.',
+        prologue: [
+          'Ante los hornos centrales de la Forja Estelar, los colosos de Xylar intentan aplastar nuestra línea de suministros.',
+          'Los maestros constructores despliegan el Torreón de Asedio: torres blindadas de hierro forjado y almenas doradas.',
+          'Su blindaje de bastión resiste asaltos directos mientras corta la retirada del enemigo.',
+        ],
+        unitDossier: {
+          unitName: 'Torreón de Asedio',
+          codename: 'Baluarte de Valdris',
+          history:
+            'Estructuras móviles heredadas de los antiguos sitios contra los titanes de ceniza.',
+          tacticalSummary:
+            'Armadura de Bastión: Refuerza la resistencia de la Torre y consolida columnas abiertas con inmunidad táctica.',
+          synergyTip:
+            'Ancla la Torre Baluarte en una columna abierta y protégela con una Bendición del Inquisidor Solar.',
+        },
+        enemy: 'Alcaide Muda',
+        dialogues: {
+          onMatchStart: 'Mis muros orgánicos cambian con cada amanecer. Vuestra piedra se quebrará.',
+          onPlayerAbilityUsed: 'La torre ha echado raíces de hierro... no podemos perforar su flanco.',
+          onFirstMajorCapture: 'Habéis derribado una de las cámaras de incubación.',
+          onEnemyInCheck: 'Sostened el arco interior, que no avance el baluarte.',
+          onVictory: 'El Crisol es nuestro. La campeona suprema de la corona entra en liza.',
+          onDefeat: 'La marea quitinosa rodeó los contrafuertes del torreón.',
+        },
+      },
+      {
+        title: 'La Heraldo Suprema',
+        subtitle: 'Puerta del Nido · Nido Alien',
+        unitLore:
+          'La Comandante Valquiria lleva armadura alada y mandoble de acero estelar para ejecutar Cargas Heroicas devastadoras.',
+        briefing:
+          'Desata la Carga Heroica de la Dama Valquiria para romper las defensas biológicas antes de que eclosionen.',
+        prologue: [
+          'Con la Forja asegurada, el ejército de Valdris desciende hacia la boca del Nido Alienígena.',
+          'Al frente cabalga la Comandante Valquiria, Dama de la Espada Radiante, cuya hoja de acero estelar corta la quitina como pergamino.',
+          'Su Carga Heroica le permite atravesar el tablero con ímpetu imparable.',
+        ],
+        unitDossier: {
+          unitName: 'Comandante Valquiria',
+          codename: 'Dama de la Espada Radiante',
+          history:
+            'Campeona invicta de las siete casas de Valdris tras el Cataclismo de la Corona Rota.',
+          tacticalSummary:
+            'Carga Heroica: Potencia el avance y la capacidad de ruptura de la Dama en un golpe decisivo.',
+          synergyTip:
+            'Usa la Torre Baluarte para cortar la columna de escape del Rey rival antes de lanzar la Carga Heroica.',
+        },
+        enemy: 'Custodio del Horno',
+        dialogues: {
+          onMatchStart: 'También nosotros custodiamos la memoria de la ceniza. No pasaréis de esta puerta.',
+          onPlayerAbilityUsed: '¡Ese mandoble radiante parte la coraza de nuestros guardianes!',
+          onFirstMajorCapture: 'Esa pieza guardaba nuestra tregua ancestral.',
+          onEnemyInCheck: 'Cerrad las compuertas del nido... ¡la Valquiria está sobre nosotros!',
+          onVictory: 'Las puertas del nido han caído. El Rey Aldric reclama el duelo final.',
+          onDefeat: 'La Valquiria quedó atrapada entre esporas antes de cerrar el golpe.',
+        },
+      },
+      {
+        title: 'Soberanía Total',
+        subtitle: 'Cámara de la Colmena · Nido Alien',
+        unitLore:
+          'El Alto Soberano (Rey Aldric de Valdris) porta la Corona de Ceniza y convoca refuerzos mediante Llamada a las Armas.',
+        briefing:
+          'Dirige al ejército medieval completo y derrota a la Regente Umbral invocando refuerzos en el momento justo.',
+        prologue: [
+          'En el corazón bioluminiscente del Nido Alien, la Regente Umbral protege el segundo Nodo Primordial.',
+          'El Rey Aldric de Valdris toma el mando directo con toda la fuerza del Juramento de Hierro y Ceniza.',
+          'Cuando el duelo alcance su clímax, su Cetro del Juramento podrá invocar un Escudero adicional junto al trono.',
+        ],
+        unitDossier: {
+          unitName: 'Alto Soberano',
+          codename: 'Rey Aldric de Valdris',
+          history:
+            'Último monarca heredero de la Corona Rota, cuya voluntad mantiene encendida la llama de Valdris.',
+          tacticalSummary:
+            'Llamada a las Armas: Invoca un peón aliado en una casilla libre adyacente para sellar defensas o rematar.',
+          synergyTip:
+            'Reserva Llamada a las Armas para cubrir una casilla crítica mientras la Dama Valquiria cierra el mate.',
+        },
+        enemy: 'Regente Umbral',
+        dialogues: {
+          onMatchStart: 'La memoria de Xylar no reconoce vuestro blasón, Rey Aldric. Aquí seréis asimilados.',
+          onPlayerAbilityUsed: '¡Ha convocado un nuevo escudero de la nada! La voluntad de ese rey es férrea.',
+          onFirstMajorCapture: 'Ya conozco el precio de ese juramento de hierro.',
+          onEnemyInCheck: 'Llevaos las voces de la ceniza... pero dejadnos escuchar el nido.',
+          onVictory: 'Segundo Nodo Primordial consagrado. Capítulo II completado: Valdris prevalece.',
+          onDefeat: 'La Regente Umbral impuso el silencio de la colmena sobre el Rey Aldric.',
+        },
+      },
     ],
   },
   {
-    faction: 'alien', title: 'La Mente Colmena de Xylar', rival: 'future', arena: 'hive', finaleArena: 'quantum',
-    synopsis: 'Xylar despierta en el Archivo Cuántico. Sus esporas guardan copias de criaturas perdidas y el Imperio prepara un reinicio que borraría esa memoria.',
+    faction: 'alien',
+    title: 'La Mente Colmena de Xylar',
+    motto: 'Todo mundo será asimilado en el enjambre.',
+    rival: 'future',
+    arena: 'hive',
+    midArena: 'orbital',
+    finaleArena: 'quantum',
+    synopsis:
+      'Xylar despierta frente al reinicio del Archivo Cuántico. Desde el fondo abisal hasta el núcleo de AURELIA, el superorganismo evoluciona pieza a pieza para sobrevivir.',
     missions: [
-      { title: 'La cáscara rota', unitLore: 'Los Peones Parásitos recuerdan las formas que capturan. Déjalos cerca de una unidad menor cuya silueta pueda abrir otra ruta.', briefing: 'Gana el duelo. Usa una captura de mutación para cambiar el control del centro.', enemy: 'Técnica del Reinicio', dialogue: ['El espécimen ha atravesado el sello.', 'La muestra ha cambiado de forma.', 'Aislad el registro, el núcleo está expuesto.'] },
-      { title: 'Forma prestada', unitLore: 'El Caballo Cambiaformas adopta una firma diagonal cuando necesita escapar de sensores. Los peones mutados cubren las casillas que deja.', briefing: 'Gana el duelo. Cambia de forma cuando el salto tradicional no pueda disputar una diagonal.', enemy: 'Cazador de Firmas', dialogue: ['Ya tengo vuestra trayectoria.', 'Mi predicción no reconoce esa forma.', 'Recalculad la defensa desde el centro.'] },
-      { title: 'Un pensamiento ajeno', unitLore: 'El Alfil Psíquico conversa con redes ajenas. Puede desviar un peón rival hacia una casilla preparada por el Caballo o la infantería.', briefing: 'Gana el duelo. Desplaza al peón que bloquee tu vía principal sin exponer a Xylar.', enemy: 'Analista de Contención', dialogue: ['El pensamiento ajeno no cruza este filtro.', 'La patrulla se ha vuelto contra su ruta.', 'Desconectad el enlace del comandante.'] },
-      { title: 'Nido sin testigos', unitLore: 'Las Torres Nido arraigan si se mantienen quietas. Los Alfiles mantienen la distancia para que el nido conserve espacio donde brotar.', briefing: 'Gana el duelo. Deja a la Torre un espacio libre y fija al rival lejos del nido.', enemy: 'Celador de Semillas', dialogue: ['Ese crecimiento no consta en el plano.', 'Una espora alcanzó el corredor.', 'Proteged el tablero de control.'] },
-      { title: 'La última copia', unitLore: 'La Dama Colmena protege reservas genéticas con cada captura. El nido y los cambiaformas dan tiempo a las esporas para eclosionar.', briefing: 'Gana el duelo. Considera qué casilla quedará disponible para eclosionar antes de capturar.', enemy: 'Prefecta del Archivo', dialogue: ['Queda una sola copia y es propiedad del Archivo.', 'Habéis salvado un fragmento del registro.', 'El borrado ya no puede retirarse.'] },
-      { title: 'Xylar recuerda', unitLore: 'Xylar puede intercambiar su posición con un peón de confianza. Conserva un peón libre para que la simbiosis cambie el frente sin dejar al rey expuesto.', briefing: 'Vence al comandante del Archivo. Mantén preparada una casilla de intercambio segura.', enemy: 'Director Ápex', dialogue: ['Ejecutaré el reinicio aunque tenga que perder mi memoria.', 'La copia ya eligió sobrevivir.', 'Que el Archivo recuerde vuestro nombre.'] },
+      {
+        title: 'La Primera Chispa',
+        subtitle: 'Fosa Bioluminiscente · Nido Alien',
+        unitLore:
+          'El Zángano Larvario (Prole de Asimilación) absorbe el código genético de cada pieza menor que devora para mutar.',
+        briefing:
+          'Despliega tu prole larvaria y utiliza la Mutación Parásita para adaptar tus peones tras capturar.',
+        prologue: [
+          'En las fosas abisales de El Tablero de Éter, la Mente Colmena detecta las sondas de borrado enviadas por AURELIA.',
+          'El Protocolo de Simetría restringe inicialmente la biomasa disponible; solo las larvas más rápidas pueden emerger a la superficie.',
+          'Los Peones Parásitos inician la asimilación: su aguijón frontal y bio-vesículas verdes transforman cada baja en evolución directa.',
+        ],
+        unitDossier: {
+          unitName: 'Zángano Larvario',
+          codename: 'Prole de Asimilación',
+          history:
+            'Primera casta de Xylar, capaz de reescribir su propio exoesqueleto al ingerir materia rival.',
+          tacticalSummary:
+            'Mutación Parásita (Pasiva): Potencia la evolución del peón al capturar y prepara el terreno biológico.',
+          synergyTip:
+            'Busca intercambios en el centro donde tus Peones Parásitos puedan mutar y abrir nuevas líneas.',
+        },
+        enemy: 'Técnica del Reinicio',
+        dialogues: {
+          onMatchStart: 'El espécimen ha atravesado el sello de contención. Iniciando protocolo de purga.',
+          onPlayerAbilityUsed: '¡La muestra ha mutado tras la captura! Recalculando parámetros.',
+          onFirstMajorCapture: 'Pérdida de unidad registrada en el perímetro.',
+          onEnemyInCheck: 'Aislad el registro, el núcleo de mando está expuesto.',
+          onVictory: 'Sello superado. La biomasa asciende hacia los conductos de salto.',
+          onDefeat: 'La purga de contención neutralizó a la primera prole.',
+        },
+      },
+      {
+        title: 'Maniobra de Flanco',
+        subtitle: 'Túneles Sinápticos · Nido Alien',
+        unitLore:
+          'El Acechador Fase (Depredador Sináptico) alterna entre salto en L y movimiento diagonal gracias a su modo Cambiaformas.',
+        briefing:
+          'Activa Cambiaformas en el Caballo Alienígena para alternar su firma de movimiento y sorprender la defensa.',
+        prologue: [
+          'Las patrullas predictivas del Imperio del Futuro mapean cada salto convencional desde el Nido Alien.',
+          'Para burlar sus algoritmos, Xylar despierta a los Acechadores Fase: depredadores de nodos dorsales violeta y verde.',
+          'Al activar Cambiaformas, estas criaturas cambian su anatomía de salto por vectores diagonales impredecibles.',
+        ],
+        unitDossier: {
+          unitName: 'Acechador Fase',
+          codename: 'Depredador Sináptico',
+          history:
+            'Cazadores nocturnos de Xylar cuyas glándulas bio-eléctricas alteran su propia densidad sináptica.',
+          tacticalSummary:
+            'Cambiaformas: Alterna el patrón de movimiento entre salto en L y desplazamiento diagonal de Alfil.',
+          synergyTip:
+            'Activa Cambiaformas cuando el tablero se abra y necesites proyectar presión diagonal inesperada.',
+        },
+        enemy: 'Cazador de Firmas',
+        dialogues: {
+          onMatchStart: 'Ya tengo vuestra trayectoria predictiva al 99.4%. No tenéis escapatoria.',
+          onPlayerAbilityUsed: '¡Anomalía! Mi predicción no reconoce esa firma diagonal en un caballo.',
+          onFirstMajorCapture: 'Habéis eludido los sensores de flanco.',
+          onEnemyInCheck: 'Recalculad la defensa desde el centro de inmediato.',
+          onVictory: 'Sensores burlados. Los oráculos psíquicos despiertan en la colmena.',
+          onDefeat: 'El algoritmo predictivo cerró todas las rutas del acechador.',
+        },
+      },
+      {
+        title: 'Vectores de Poder',
+        subtitle: 'Anillo Exterior · Ciudadela Orbital',
+        unitLore:
+          'El Tejedor Psíquico (Oráculo de Esporas) proyecta descargas sinápticas capaces de tomar el control mental de peones rivales.',
+        briefing:
+          'Utiliza el Control Mental del Alfil Psíquico para volver a la infantería enemiga contra su propio bando.',
+        prologue: [
+          'La colmena ha alcanzado el anillo exterior de la Ciudadela Orbital, donde escuadrones de Centinelas vigilan los accesos.',
+          'La fuerza bruta alertaría a toda la flota; Xylar libera al Tejedor Psíquico para infiltrarse en sus redes.',
+          'Coronado por un cristal violeta entre costillas quitinosas, este Alfil toma el control mental de los peones enemigos.',
+        ],
+        unitDossier: {
+          unitName: 'Tejedor Psíquico',
+          codename: 'Oráculo de Esporas',
+          history:
+            'Conductos telepáticos flotantes que traducen la voluntad de Xylar en impulsos bio-eléctricos.',
+          tacticalSummary:
+            'Control Mental: Toma el mando de un peón enemigo para moverlo a conveniencia de la Colmena.',
+          synergyTip:
+            'Desvía un peón enemigo que bloqueaba tu diagonal para abrir paso directo al Acechador Fase.',
+        },
+        enemy: 'Analista de Contención',
+        dialogues: {
+          onMatchStart: 'El pensamiento ajeno no cruza este cortafuegos neuronal.',
+          onPlayerAbilityUsed: '¡La patrulla se ha vuelto contra su propia ruta! Interceptad al oráculo.',
+          onFirstMajorCapture: 'Cortafuegos comprometido en el sector diagonal.',
+          onEnemyInCheck: 'Desconectad el enlace del comandante antes de la asimilación.',
+          onVictory: 'Red infiltrada. Es hora de sembrar nidos permanentes en la plataforma.',
+          onDefeat: 'El cortafuegos bloqueó el enlace sináptico del Tejedor.',
+        },
+      },
+      {
+        title: 'Muros Inquebrantables',
+        subtitle: 'Bahía de Reactores · Ciudadela Orbital',
+        unitLore:
+          'El Coloso Quitinoso (Behemoth de Coraza) ancla sus costillas óseas al suelo para generar Nidos de Esporas vivos.',
+        briefing:
+          'Establece un Nido de Esporas con la Torre Alienígena para convertir casillas vacías en refuerzos del enjambre.',
+        prologue: [
+          'En la bahía de reactores orbitales, el Imperio intenta rodear nuestras fuerzas con fuego cruzado.',
+          'Xylar responde con los Colosos Quitinosos: fortalezas vivientes recubiertas de placas óseas y cuatro nervaduras bioluminiscentes.',
+          'Al arraigarse, estas Torres implantan huevos de esporas que eclosionan en nuevos peones tras pocos turnos.',
+        ],
+        unitDossier: {
+          unitName: 'Coloso Quitinoso',
+          codename: 'Behemoth de Coraza',
+          history:
+            'Organismos de asedio capaces de convertir metal frío en sustrato fértil para la prole de Xylar.',
+          tacticalSummary:
+            'Nido de Esporas: Implanta huevos bio-orgánicos en el tablero que eclosionan generando refuerzos.',
+          synergyTip:
+            'Planta esporas en casillas protegidas mientras el Tejedor Psíquico distrae a las piezas mayores rivales.',
+        },
+        enemy: 'Celador de Semillas',
+        dialogues: {
+          onMatchStart: 'Ese crecimiento orgánico no consta en el plano de la estación. Esterilizad la bahía.',
+          onPlayerAbilityUsed: '¡Una espora alcanzó el corredor de energía! Contened la eclosión.',
+          onFirstMajorCapture: 'Habéis consumido uno de los nodos de contención.',
+          onEnemyInCheck: 'Proteged el tablero de control de la bahía.',
+          onVictory: 'Bahía infestada. La Reina Matriarca desciende para reclamar el Archivo.',
+          onDefeat: 'Los esterilizadores limpiaron el nido antes de su eclosión.',
+        },
+      },
+      {
+        title: 'La Heraldo Suprema',
+        subtitle: 'Bóveda de Datos · Archivo Cuántico',
+        unitLore:
+          'La Reina Matriarca (Ápex de la Colmena) despliega su cresta psíquica triple y siembra huevos de esporas letales tras cada avance.',
+        briefing:
+          'Combina la presión total de la Reina Colmena con los Nidos de Esporas y Acechadores para desbordar al rival.',
+        prologue: [
+          'Solo una bóveda separa a la Mente Colmena del núcleo central del Archivo Cuántico, donde aguarda el botón de reinicio.',
+          'Xylar desata su evolución ápex: la Reina Matriarca, coronada por espinas bioluminiscentes y glándulas de bio-plasma.',
+          'Cada captura y huevo sembrado multiplica la presencia biológica del enjambre sobre el tablero.',
+        ],
+        unitDossier: {
+          unitName: 'Reina Matriarca',
+          codename: 'Ápex de la Colmena',
+          history:
+            'Vértice evolutivo de Xylar que coordina ataques multidimensionales y siembra esporas de élite.',
+          tacticalSummary:
+            'Huevo de Esporas: Despliega esporas tácticas en el corazón del tablero para multiplicar tus piezas.',
+          synergyTip:
+            'Asegura casillas libres cerca del campamento enemigo para que las esporas eclosionen apoyando el mate.',
+        },
+        enemy: 'Prefecta del Archivo',
+        dialogues: {
+          onMatchStart: 'Queda una sola copia del registro y es propiedad del Archivo. Retroceded.',
+          onPlayerAbilityUsed: '¡La Matriarca está sembrando el núcleo mismo! Activad las defensas.',
+          onFirstMajorCapture: 'Habéis salvado un fragmento del registro genético.',
+          onEnemyInCheck: 'El borrado ya no puede retirarse... ¡proteged el acceso central!',
+          onVictory: 'Bóveda asimilada. El Corazón Nexo entra en el Archivo Cuántico.',
+          onDefeat: 'La Prefecta selló la bóveda antes de que la Matriarca completara el asedio.',
+        },
+      },
+      {
+        title: 'Soberanía Total',
+        subtitle: 'Núcleo Primordial · Archivo Cuántico',
+        unitLore:
+          'El Corazón Nexo (Núcleo Primordial de Xylar) late dentro de una jaula de costillas vivientes y ejecuta Simbiosis con su prole.',
+        briefing:
+          'Comanda el Enjambre Alienígena al completo y derrota al Director Ápex usando Simbiosis para proteger el núcleo.',
+        prologue: [
+          'Has llegado al centro absoluto del Archivo Cuántico, donde el Director Ápex intenta borrar la memoria genética de Xylar.',
+          'Con el Protocolo de Simetría completo, las seis castas de la Colmena rodean el último Nodo Primordial.',
+          'El Corazón Nexo entra en batalla: su habilidad de Simbiosis le permite intercambiar posición con un peón aliado en el momento decisivo.',
+        ],
+        unitDossier: {
+          unitName: 'Corazón Nexo',
+          codename: 'Núcleo Primordial de Xylar',
+          history:
+            'Órgano maestro telepático cuya supervivencia garantiza la inmortalidad evolutiva de toda la especie.',
+          tacticalSummary:
+            'Simbiosis: Intercambia la posición del Rey con un peón aliado para evadir amenazas y abrir líneas.',
+          synergyTip:
+            'Mantén un Peón Parásito avanzado y seguro para usar Simbiosis si el enemigo concentra sus torres.',
+        },
+        enemy: 'Director Ápex',
+        dialogues: {
+          onMatchStart: 'Ejecutaré el reinicio aunque tenga que perder mi propia memoria sintética.',
+          onPlayerAbilityUsed: '¡El núcleo cambió de cuerpo con su prole! Nuestros cálculos de mate fallaron.',
+          onFirstMajorCapture: 'La copia biológica ya eligió sobrevivir.',
+          onEnemyInCheck: 'Que el Archivo recuerde vuestro nombre... si logra sobrevivir.',
+          onVictory: 'Tercer Nodo Primordial asimilado. Capítulo III completado: Xylar es eterno.',
+          onDefeat: 'El reinicio borró la incursión del enjambre. Despierta de nuevo en la colmena.',
+        },
+      },
     ],
   },
 ];
 
 export const STORY_MISSIONS = STORY_CHAPTERS.flatMap((chapter, chapterIndex) =>
-  chapter.missions.map((mission, index) => ({
-    ...mission,
-    id: chapterIndex * STORY_ROLES.length + index + 1,
-    level: index + 1,
-    faction: chapter.faction,
-    rival: index === 0 ? 'classic' as const : chapter.rival,
-    arena: index === 5 ? chapter.finaleArena : chapter.arena,
-    difficulty: (['lvl1', 'lvl2', 'lvl3', 'lvl4', 'lvl5', 'lvl7'] as const)[index],
-    unlockedRoles: STORY_ROLES.slice(0, index + 1),
-    unlockedRole: STORY_ROLES[index],
-  }))
+  chapter.missions.map((mission, index) => {
+    const unlockedPieceTypes = STORY_ROLES.slice(0, index + 1);
+    const arena =
+      index === 5 ? chapter.finaleArena : index >= 2 && index <= 4 ? chapter.midArena : chapter.arena;
+    return {
+      ...mission,
+      id: chapterIndex * STORY_ROLES.length + index + 1,
+      level: index + 1,
+      faction: chapter.faction,
+      chapterTitle: chapter.title,
+      chapterMotto: chapter.motto,
+      rival: index === 0 ? ('classic' as const) : chapter.rival,
+      arena,
+      difficulty: (['lvl1', 'lvl2', 'lvl3', 'lvl4', 'lvl5', 'lvl7'] as const)[index],
+      unlockedRoles: unlockedPieceTypes,
+      unlockedPieceTypes,
+      unlockedRole: STORY_ROLES[index],
+    };
+  })
 );
 
 export type StoryMission = typeof STORY_MISSIONS[number];

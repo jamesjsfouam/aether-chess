@@ -324,6 +324,14 @@ export interface GameState {
   deck: DeckConfig;
 }
 
+export interface CampaignMatchConfig {
+  missionId: number;
+  chapterFaction: Exclude<FactionId, 'classic'>;
+  level: number;
+  unlockedPieceTypes: PieceType[];
+  arena: ArenaEnvironmentId;
+}
+
 export interface LegalMove {
   from: Coord;
   to: Coord;

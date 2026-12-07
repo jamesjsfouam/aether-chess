@@ -25,6 +25,18 @@ interface CampaignOverlayContext {
   onNewCampaignRun?: () => void;
 }
 
+export interface StoryOverlayContext {
+  missionId: number;
+  chapterLevel: number;
+  chapterTitle: string;
+  epilogueText: string;
+  nextUnlockedUnitName?: string;
+  nextUnlockedRole?: PieceType;
+  nextMissionAvailable: boolean;
+  onNextMission?: () => void;
+  onOpenStoryMap: () => void;
+}
+
 interface Props {
   status: GameStatus;
   winner: Color | null;
@@ -34,6 +46,7 @@ interface Props {
   checkmateMeta?: CheckmateMeta | null;
   overpowered?: boolean;
   campaignContext?: CampaignOverlayContext | null;
+  storyContext?: StoryOverlayContext | null;
   onRematch: () => void;
   onChangeFaction: () => void;
   onPlayHighlights?: () => void;
@@ -50,6 +63,7 @@ export const CheckmateOverlay: React.FC<Props> = ({
   checkmateMeta,
   overpowered = false,
   campaignContext = null,
+  storyContext = null,
   onRematch,
   onChangeFaction,
   onPlayHighlights,
@@ -471,7 +485,66 @@ export const CheckmateOverlay: React.FC<Props> = ({
           </div>
         )}
 
+        {storyContext && (
+          <div className="mt-4 rounded-xl border border-sky-400/30 bg-sky-950/30 p-3.5 text-left">
+            <div className="flex items-center justify-between gap-2 text-[10px] font-black uppercase tracking-[0.18em] text-sky-300">
+              <span>{storyContext.chapterTitle} · Episodio {storyContext.chapterLevel}/6</span>
+              <span className="tabular-nums">
+                {playerWon ? storyContext.chapterLevel : Math.max(0, storyContext.chapterLevel - 1)} / 6
+              </span>
+            </div>
+            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-900">
+              <motion.div
+                initial={{ width: 0 }}
+                animate={{
+                  width: `${
+                    ((playerWon ? storyContext.chapterLevel : Math.max(0, storyContext.chapterLevel - 1)) /
+                      6) *
+                    100
+                  }%`,
+                }}
+                transition={{ duration: 0.7, ease: 'easeOut' }}
+                className="h-full bg-gradient-to-r from-sky-400 to-emerald-400"
+              />
+            </div>
+            <p className="mt-2 text-xs italic leading-relaxed text-slate-200">
+              "{storyContext.epilogueText}"
+            </p>
+            {playerWon && storyContext.nextUnlockedRole && storyContext.nextUnlockedUnitName && (
+              <div className="mt-2.5 flex items-center gap-2.5 rounded-lg border border-white/10 bg-black/35 px-2.5 py-2">
+                <div className="h-8 w-8 shrink-0">
+                  <FactionPieceSVG type={storyContext.nextUnlockedRole} faction={faction} color="w" />
+                </div>
+                <div className="text-[11px] text-slate-300">
+                  <div className="text-[9px] font-black uppercase tracking-wider text-emerald-300">
+                    Próximo Desbloqueo
+                  </div>
+                  <div className="font-bold text-white">{storyContext.nextUnlockedUnitName}</div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="mt-5 flex flex-col gap-2">
+          {storyContext && (
+            <div className="flex flex-col gap-2 sm:flex-row">
+              {playerWon && storyContext.nextMissionAvailable && storyContext.onNextMission && (
+                <button
+                  onClick={storyContext.onNextMission}
+                  className="flex flex-1 items-center justify-center gap-2 rounded-md bg-[#81b64c] border-b-[3px] border-[#45753c] px-4 py-2.5 text-sm font-extrabold text-white transition hover:bg-[#a3d160] cursor-pointer"
+                >
+                  Siguiente Misión
+                </button>
+              )}
+              <button
+                onClick={storyContext.onOpenStoryMap}
+                className="flex flex-1 items-center justify-center gap-2 rounded-md border border-sky-400/40 bg-sky-500/15 px-4 py-2.5 text-sm font-bold text-sky-200 transition hover:bg-sky-500/25 cursor-pointer"
+              >
+                Mapa de Campaña
+              </button>
+            </div>
+          )}
           {onPlayHighlights && (
             <button
               onClick={onPlayHighlights}

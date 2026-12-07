@@ -1,6 +1,6 @@
 import React from 'react';
 import { Shield, Sparkles, Zap, X } from 'lucide-react';
-import { ABILITIES, FACTIONS, getPieceDisplayName } from '../engine/factions';
+import { ABILITIES, FACTIONS, FACTION_LORE_BIBLE, getPieceDisplayName } from '../engine/factions';
 import type { Coord, GameMode, Piece } from '../engine/types';
 import { FactionPieceSVG } from './pieces/FactionPieceSVG';
 
@@ -41,6 +41,8 @@ export const PieceInspector: React.FC<Props> = ({
   }
 
   const factionMeta = piece.faction !== 'classic' ? FACTIONS[piece.faction] : null;
+  const loreEntry =
+    piece.faction !== 'classic' ? FACTION_LORE_BIBLE[piece.faction].units[piece.type] : null;
   const ability = piece.abilityId ? ABILITIES[piece.abilityId] : null;
   const pieceTitle = getPieceDisplayName(gameMode, piece.faction, piece.type);
 
@@ -104,6 +106,16 @@ export const PieceInspector: React.FC<Props> = ({
           </span>
         )}
       </div>
+
+      {/* Lore Bible Unit Dossier */}
+      {loreEntry && (
+        <div className="mt-2.5 rounded-xl border border-white/10 bg-black/25 px-3 py-2">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-sky-300/90">
+            {loreEntry.title} · {loreEntry.codename}
+          </div>
+          <p className="mt-1 text-[11px] leading-relaxed text-slate-300">{loreEntry.lore}</p>
+        </div>
+      )}
 
       {/* Ability Box */}
       {ability ? (

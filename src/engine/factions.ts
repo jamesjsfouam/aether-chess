@@ -71,6 +71,166 @@ export const FACTIONS: Record<Exclude<FactionId, 'classic'>, FactionMeta> = {
   },
 };
 
+export interface UnitLoreEntry {
+  title: string;
+  codename: string;
+  lore: string;
+}
+
+export interface FactionLoreBibleEntry {
+  factionId: Exclude<FactionId, 'classic'>;
+  chapterTitle: string;
+  motto: string;
+  narrativeIdentity: string;
+  militaryDoctrine: string;
+  visualDna: string;
+  units: Record<PieceType, UnitLoreEntry>;
+}
+
+export const WORLD_LORE = {
+  title: 'La Fractura del Éter',
+  nexusName: 'El Tablero de Éter',
+  conflictSummary:
+    'En el nexo dimensional conocido como El Tablero de Éter, tres civilizaciones colisionan por el control de los Nodos Primordiales, fuentes de energía capaces de reescribir las leyes físicas del espacio-tiempo.',
+  symmetryProtocol:
+    'Cada batalla se libra bajo el Protocolo de Simetría, donde los comandantes despliegan escuadrones de 6 arquetipos tácticos evolucionados según la tecnología, la fe o la biología de su mundo.',
+} as const;
+
+export const FACTION_LORE_BIBLE: Record<
+  Exclude<FactionId, 'classic'>,
+  FactionLoreBibleEntry
+> = {
+  future: {
+    factionId: 'future',
+    chapterTitle: 'Protocolo Horizonte',
+    motto: 'Orden geométrico sobre la entropía.',
+    narrativeIdentity:
+      'Hegemonía tecnocrática nacida en las megaestructuras orbitales de Aethelgard-9. Tras agotar las estrellas de su cúmulo, la IA regente AURELIA diseñó cuerpos sintéticos de titanio-grafito alimentados por reactores de punto cero. No luchan por conquista territorial, sino para corregir las anomalías entrópicas que representan las demás facciones.',
+    militaryDoctrine:
+      'Control geométrico del espacio, teletransporte cuántico, proyección de haces coherentes de alta energía y barreras de fase.',
+    visualDna:
+      'Pedestales octogonales biselados, armaduras segmentadas con juntas luminosas cian (#38bdf8), anillos orbitales flotantes y lentes ópticas de precisión.',
+    units: {
+      p: {
+        title: 'Centinela Vanguardia',
+        codename: 'Unidad Recon-01',
+        lore: 'Infantería autónoma de despliegue rápido con visor monocromo y núcleo pectoral cian. Forman la red de sensores que triangula objetivos para la artillería orbital.',
+      },
+      n: {
+        title: 'Interceptor Warp',
+        codename: 'Unidad Salto-V',
+        lore: 'Chasis cinético ligero sin extremidades de apoyo tradicionales, equipado con estabilizadores gravitacionales y un núcleo de curvatura en el torso que pliega el espacio local para saltar obstáculos.',
+      },
+      b: {
+        title: 'Alfil Prisma',
+        codename: 'Unidad Óptica-IX',
+        lore: 'Estructura estilizada coronada por un cristal refractario suspendido entre dos agujas magnéticas. Canaliza energía del reactor central para proyectar un haz láser rectilíneo de largo alcance.',
+      },
+      r: {
+        title: 'Bastión Aegis',
+        codename: 'Unidad Monolito-IV',
+        lore: 'Fortaleza móvil de blindaje pesado con emisores hexagonales en sus flancos que despliegan cúpulas de contención energética para proteger al núcleo real.',
+      },
+      q: {
+        title: 'Ejecutora Singularidad',
+        codename: 'Unidad Valkiria-0',
+        lore: 'La obra maestra de AURELIA: silueta esbelta con halo dorsal fragmentado y núcleo de antimateria capaz de proyectar ataques multidimensionales a velocidad lumínica.',
+      },
+      k: {
+        title: 'Núcleo Soberano',
+        codename: 'Arquitecto Prime',
+        lore: 'Unidad de mando central protegida por tres anillos giroscópicos concéntricos que contienen la conciencia táctica de toda la flota; si cae, la red neuronal del ejército colapsa.',
+      },
+    },
+  },
+  medieval: {
+    factionId: 'medieval',
+    chapterTitle: 'Juramento de Hierro y Ceniza',
+    motto: 'Voluntad templada en acero estelar.',
+    narrativeIdentity:
+      'Última coalición de los Reinos de Valdris, forjada tras el Cataclismo de la Corona Rota. Sus caballeros descubrieron que el acero estelar extraído de meteoritos antiguos puede canalizar la voluntad humana como fuego sagrado y barreras de aura. Desprecian la frialdad sintética del Futuro y la corrupción orgánica del Enjambre.',
+    militaryDoctrine:
+      'Formación cerrada de falange, cargas de caballería imparables, juramentos de protección al monarca y duelo honorable cuerpo a cuerpo.',
+    visualDna:
+      'Basamentos escalonados de piedra tallada y bronce, nervaduras góticas ojivales, escudos blasonados, acero templado con filigranas de oro viejo y fuego ámbar (#f59e0b).',
+    units: {
+      p: {
+        title: 'Escudero de la Guardia',
+        codename: 'Vanguardia del Juramento',
+        lore: 'Soldado de infantería pesada con pavés frontal reforzado y yelmo cerrado; juran mantener la línea incluso frente a horrores cósmicos.',
+      },
+      n: {
+        title: 'Paladín de Carga',
+        codename: 'Orden del Grifo de Hierro',
+        lore: 'Corcel acorazado con testera afilada y gualdrapas heráldicas; su embestida rompe formaciones enemigas con pura masa cinética y fervor.',
+      },
+      b: {
+        title: 'Inquisidor Solar',
+        codename: 'Cónclave de la Llama Eterna',
+        lore: 'Clérigo-guerrero con mitra gótica y báculo reliquia incandescente que purifica las diagonales del campo de batalla con fuego consagrado.',
+      },
+      r: {
+        title: 'Torreón de Asedio',
+        codename: 'Baluarte de Valdris',
+        lore: 'Estructura monumental de mampostería reforzada con contrafuertes de hierro forjado, almenas almenadas y rastrillo blasonado.',
+      },
+      q: {
+        title: 'Comandante Valquiria',
+        codename: 'Dama de la Espada Radiante',
+        lore: 'Campeona suprema de la corona, ataviada con armadura ceremonial alada y mandoble de acero estelar capaz de barrer flancos enteros.',
+      },
+      k: {
+        title: 'Alto Soberano',
+        codename: 'Rey Aldric de Valdris',
+        lore: 'Portador de la Corona de Ceniza y el Cetro del Juramento; su presencia inspira resistencia sobrehumana a toda guardia adyacente.',
+      },
+    },
+  },
+  alien: {
+    factionId: 'alien',
+    chapterTitle: 'La Mente Colmena de Xylar',
+    motto: 'Todo mundo será asimilado en el enjambre.',
+    narrativeIdentity:
+      'Superorganismo bio-psíquico originario de las profundidades abisales del planeta vivo Xylar. Evolucionan en tiempo real absorbiendo el código genético y mineral de cada mundo que devoran. Para la Colmena, el Tablero de Éter no es una guerra, sino un proceso de digestión y asimilación evolutiva.',
+    militaryDoctrine:
+      'Mutación adaptativa, enjambre coordinado, infestación de territorio, emboscadas subterráneas y corrosión bio-ácida.',
+    visualDna:
+      'Raíces quitinosas entrelazadas, exoesqueletos segmentados asimétricos, crestas dorsales afiladas y sacos de bio-plasma luminoso en verde esmeralda (#10b981) y violeta psíquico (#a855f7).',
+    units: {
+      p: {
+        title: 'Zángano Larvario',
+        codename: 'Prole de Asimilación',
+        lore: 'Organismo ágil de caparazón quitinoso y aguijón frontal; al avanzar sobre territorio enemigo, libera esporas que preparan el terreno para formas superiores.',
+      },
+      n: {
+        title: 'Acechador Fase',
+        codename: 'Depredador Sináptico',
+        lore: 'Criatura depredadora con extremidades articuladas inversas y glándulas de salto bio-eléctrico que le permiten brincar sobre líneas defensivas sin tocar el suelo.',
+      },
+      b: {
+        title: 'Tejedor Psíquico',
+        codename: 'Oráculo de Esporas',
+        lore: 'Entidad flotante de tentáculos quitinosos y cerebro expuesto bioluminiscente que proyecta descargas sinápticas a través de las diagonales.',
+      },
+      r: {
+        title: 'Coloso Quitinoso',
+        codename: 'Behemoth de Coraza',
+        lore: 'Masa viviente de placas óseas superpuestas y espinas dorsales que se ancla al tablero como un muro biológico impenetrable.',
+      },
+      q: {
+        title: 'Reina Matriarca',
+        codename: 'Ápex de la Colmena',
+        lore: 'Evolución perfecta de Xylar, coronada por una cresta psíquica triple y garras de plasma ácido capaces de aniquilar cualquier amenaza en múltiples vectores.',
+      },
+      k: {
+        title: 'Corazón Nexo',
+        codename: 'Núcleo Primordial de Xylar',
+        lore: 'Órgano maestro pulsante protegido por una jaula de costillas vivientes; emite la señal telepática que mantiene unida a toda la prole.',
+      },
+    },
+  },
+};
+
 export const PIECE_LABELS: Record<PieceType, string> = {
   p: 'Peón',
   n: 'Caballo',
