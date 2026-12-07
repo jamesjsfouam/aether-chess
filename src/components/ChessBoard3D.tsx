@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
+import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -191,7 +192,7 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     renderer.shadowMap.enabled = qualityRef.current === 'ultra' || qualityRef.current === 'high';
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
+    renderer.toneMappingExposure = 0.88;
     rendererRef.current = renderer;
     (window as unknown as { __AETHER_GL_INFO__?: () => unknown }).__AETHER_GL_INFO__ = () => ({
       memory: renderer.info.memory,
@@ -491,8 +492,8 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     if (envCtxRef.current?.envId !== arenaEnv) {
       envCtxRef.current = buildArenaEnvironment(scene, arenaEnv, lights, envCtxRef.current);
     }
-    const hdrPath = ARENA_HDRI_MAP[arenaEnv] ?? '/assets/hdri/studio_small_08_1k.hdr';
-    scene.environmentIntensity = arenaEnv === 'quantum' ? 0.25 : 0.85;
+    const hdrPath = ARENA_HDRI_MAP[arenaEnv] ?? '/assets/hdri/photo_studio_loft_hall_4k.exr';
+    scene.environmentIntensity = arenaEnv === 'quantum' ? 0.45 : 0.78;
     const cachedHdr = hdriCacheRef.current.get(hdrPath);
     if (cachedHdr) {
       scene.environment = cachedHdr.texture;
@@ -501,15 +502,20 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     if (!renderer) return;
     let cancelled = false;
     const pmrem = new THREE.PMREMGenerator(renderer);
-    new HDRLoader().load(hdrPath, (hdr) => {
+    const onLoadEnv = (tex: THREE.DataTexture) => {
       if (!cancelled) {
-        const target = pmrem.fromEquirectangular(hdr);
+        const target = pmrem.fromEquirectangular(tex);
         hdriCacheRef.current.set(hdrPath, target);
         scene.environment = target.texture;
       }
-      hdr.dispose();
+      tex.dispose();
       pmrem.dispose();
-    }, undefined, () => pmrem.dispose());
+    };
+    if (hdrPath.endsWith('.exr')) {
+      new EXRLoader().load(hdrPath, onLoadEnv, undefined, () => pmrem.dispose());
+    } else {
+      new HDRLoader().load(hdrPath, onLoadEnv, undefined, () => pmrem.dispose());
+    }
     return () => {
       cancelled = true;
       pmrem.dispose();

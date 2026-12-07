@@ -10,7 +10,12 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+dist-electron/
+release/
 qa-videos/
+public/assets/models/
+public/assets/hdri/
+public/assets/textures/board/
 *.local
 
 # Editor directories and files

@@ -214,9 +214,67 @@ export const Studio3DHud: React.FC<Props> = ({
   };
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 flex">
-      {/* Left/Center Zone: Thin Eval Bar + 100% Clear 3D Board + Discrete Top-Left Pill */}
-      <div className="relative flex flex-1 p-3 sm:p-4">
+    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col">
+      {/* Minimalist Top Bar (52px — Figma A-C / v1.1) */}
+      <header className="pointer-events-auto flex h-[52px] shrink-0 items-center justify-between border-b border-[#2A2F3A] bg-[#121417]/96 px-4">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={onOpenSetup}
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] px-3 text-xs font-medium text-[#F4F1EA] hover:border-[#94A3B8] cursor-pointer"
+          >
+            Salir
+          </button>
+          <span className="font-mono text-xs uppercase tracking-wider text-[#94A3B8]">
+            Facciones · {playerSubtitle}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2 rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] px-2.5 py-1">
+          <ACEmblemIcon className="h-4 w-4 text-[#F4F1EA]" />
+          <span className="font-mono text-xs tabular-nums text-[#F4F1EA]">ALBA_ROOK / 1816</span>
+        </div>
+      </header>
+
+      <div className="relative flex min-h-0 flex-1">
+        {/* Left Editorial Column (260px on xl — Match ID, Factions Clash & Eval) */}
+        <aside className="pointer-events-auto hidden h-full w-[260px] shrink-0 flex-col justify-between border-r border-[#2A2F3A] bg-[#121417]/94 p-4 xl:flex">
+          <div className="space-y-4">
+            <div>
+              <div className="font-mono text-[10px] uppercase tracking-widest text-[#94A3B8]">
+                PARTIDA #AC-18482
+              </div>
+              <div className="mt-1 font-display text-sm font-bold text-[#F4F1EA]">
+                {moves.length === 0 ? 'Apertura · Posición inicial' : `Turno ${Math.ceil(moves.length / 2)} · En juego`}
+              </div>
+            </div>
+
+            <div className="space-y-2 border-t border-[#2A2F3A] pt-3">
+              <div className="rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] p-2.5">
+                <div className="font-mono text-[10px] text-[#94A3B8]">BLANCAS</div>
+                <div className="mt-0.5 text-xs font-medium text-[#F4F1EA]">{FACTION_TAG[playerFaction]}</div>
+              </div>
+              <div className="rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] p-2.5">
+                <div className="font-mono text-[10px] text-[#94A3B8]">NEGRAS</div>
+                <div className="mt-0.5 text-xs font-medium text-[#F4F1EA]">{FACTION_TAG[opponentFaction]}</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] p-3">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-[#94A3B8]">
+              Evaluación Motor
+            </div>
+            <div className="mt-1 font-mono text-xl font-medium tabular-nums text-[#F4F1EA]">
+              {evalLabel}
+            </div>
+            <div className="mt-0.5 text-[11px] text-[#94A3B8]">
+              {Math.abs(evalCp) < 40 ? 'Posición equilibrada' : evalCp > 0 ? 'Ventaja de blancas' : 'Ventaja de negras'}
+            </div>
+          </div>
+        </aside>
+
+        {/* Left/Center Zone: Thin Eval Bar + 100% Clear 3D Board + Discrete Top-Left Pill */}
+        <div className="relative flex flex-1 p-3 sm:p-4">
         {/* Thin Vertical Evaluation Bar on Left Edge */}
         <div className="pointer-events-none mr-2.5 hidden h-[calc(100%-24px)] w-6 flex-col items-center justify-between self-center rounded-[2px] border border-[#2A2F3A] bg-[#121417]/92 py-1.5 sm:flex">
           <div className="relative h-full w-2 overflow-hidden rounded-[1px] bg-[#1A1D23]">
@@ -620,6 +678,7 @@ export const Studio3DHud: React.FC<Props> = ({
           </div>
         </div>
       </aside>
+      </div>
     </div>
   );
 };

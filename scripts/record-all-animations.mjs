@@ -52,19 +52,23 @@ function projectBoardSquare1080p(row, col) {
   const camY = dx * ux + dy * uy + dz * uz;
   const camZ = dx * fx + dy * fy + dz * fz;
 
-  const aspect = 1560 / 1080;
+  const aspect = 1300 / 1028;
   const tanHalfFov = Math.tan((42 * Math.PI) / 360);
   const ndcX = camX / (camZ * tanHalfFov * aspect);
   const ndcY = camY / (camZ * tanHalfFov);
 
   return {
-    x: (ndcX * 0.5 + 0.5) * 1560,
-    y: (-ndcY * 0.5 + 0.5) * 1080,
+    x: 260 + (ndcX * 0.5 + 0.5) * 1300,
+    y: 52 + (-ndcY * 0.5 + 0.5) * 1028,
   };
 }
 
 async function recordClip(filename, fn) {
   const target = path.join(OUT_DIR, filename);
+  if (fs.existsSync(target) && fs.statSync(target).size > 100000 && !filename.startsWith('v4-06-')) {
+    console.log(`KEEP_RECENT: ${target} (${fs.statSync(target).size} bytes)`);
+    return;
+  }
   const browser = await chromium.launch({
     executablePath: BROWSER_EXE,
     headless: true,
@@ -136,14 +140,14 @@ await recordClip('v4-01-lobby-marca-figma-y-campana.webm', async (page) => {
 await recordClip('v4-02-carga-y-entradas-arenas.webm', async (page) => {
   await page.getByRole('button', { name: /Duelo táctico vs IA/i }).click();
   await page.waitForTimeout(400);
-  await page.getByRole('button', { name: /Iniciar partida/i }).click();
-  await page.waitForTimeout(3800);
-  await page.getByTitle('Escenario: Obsidiana').click();
-  await page.waitForTimeout(1800);
-  await page.getByTitle('Escenario: Colmena').click();
-  await page.waitForTimeout(1800);
-  await page.getByTitle('Escenario: Archivo').click();
-  await page.waitForTimeout(1600);
+  await page.getByRole('button', { name: /Iniciar partida/i }).click({ force: true });
+  await page.waitForTimeout(4500);
+  await page.getByTitle('Escenario: Obsidiana').click({ force: true });
+  await page.waitForTimeout(2600);
+  await page.getByTitle('Escenario: Colmena').click({ force: true });
+  await page.waitForTimeout(2600);
+  await page.getByTitle('Escenario: Archivo').click({ force: true });
+  await page.waitForTimeout(2200);
 });
 
 // 3. Chess.com Pro HUD & 3D Piece Locomotion across Factions
@@ -151,8 +155,8 @@ await recordClip('v4-03-hud-chesscom-y-piezas-3d-nitidas.webm', async (page) => 
   await page.getByRole('button', { name: /Duelo táctico vs IA/i }).click();
   await page.waitForTimeout(300);
   await page.locator('select').nth(2).selectOption('medieval');
-  await page.getByRole('button', { name: /Iniciar partida/i }).click();
-  await page.waitForTimeout(3800);
+  await page.getByRole('button', { name: /Iniciar partida/i }).click({ force: true });
+  await page.waitForTimeout(4500);
 
   // Pawn e2 -> e4
   await clickBoard3DSquare(page, 6, 4);
@@ -179,8 +183,8 @@ await recordClip('v4-03-hud-chesscom-y-piezas-3d-nitidas.webm', async (page) => 
 await recordClip('v4-04-habilidades-3d-reales-y-fase2.webm', async (page) => {
   await page.getByRole('button', { name: /Duelo táctico vs IA/i }).click();
   await page.waitForTimeout(300);
-  await page.getByRole('button', { name: /Iniciar partida/i }).click();
-  await page.waitForTimeout(3800);
+  await page.getByRole('button', { name: /Iniciar partida/i }).click({ force: true });
+  await page.waitForTimeout(4500);
 
   // Advance Pawn e2 -> e4 so Bishop c1 / Knight g1 has open targets
   await clickBoard3DSquare(page, 6, 4);
@@ -220,14 +224,14 @@ await recordClip('v4-05-coronacion-y-mate-3d-destruccion.webm', async (page) => 
 
   // Valdris Checkmate (Queen finisher in FinisherGalleryModal)
   const modal = page.locator('.fixed.inset-0.z-50');
-  await modal.waitFor({ state: 'visible', timeout: 15000 });
+  await modal.waitFor({ state: 'visible', timeout: 40000 });
   await modal.locator('div.grid button').nth(10).click();
   await page.waitForTimeout(300);
   await modal.getByRole('button', { name: /Probar Cinemática Jaque Mate 3D/i }).click();
   await page.waitForTimeout(4200);
 
   // Xylar Checkmate (Queen finisher in FinisherGalleryModal)
-  await modal.waitFor({ state: 'visible', timeout: 15000 });
+  await modal.waitFor({ state: 'visible', timeout: 40000 });
   await modal.locator('div.grid button').nth(16).click();
   await page.waitForTimeout(300);
   await modal.getByRole('button', { name: /Probar Cinemática Jaque Mate 3D/i }).click();
@@ -238,11 +242,11 @@ await recordClip('v4-05-coronacion-y-mate-3d-destruccion.webm', async (page) => 
 await recordClip('v4-06-tablero-2d-edits-zoom-y-coronacion.webm', async (page) => {
   await page.getByRole('button', { name: /Duelo táctico vs IA/i }).click();
   await page.waitForTimeout(300);
-  await page.getByRole('button', { name: /Iniciar partida/i }).click();
-  await page.waitForTimeout(3800);
+  await page.getByRole('button', { name: /Iniciar partida/i }).click({ force: true });
+  await page.waitForTimeout(4500);
 
-  await page.getByRole('button', { name: /2D Táctico/i }).click();
-  await page.waitForTimeout(600);
+  await page.getByRole('button', { name: /2D Táctico/i }).click({ force: true });
+  await page.waitForTimeout(800);
 
   async function move2D(fromSq, toSq) {
     await page.locator(`[data-square="${fromSq}"]`).click();

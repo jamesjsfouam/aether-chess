@@ -21,11 +21,23 @@ interface PieceMove {
 
 const COLORS: Record<FactionId, number> = {
   classic: 0xe2e8f0,
-  future: 0x38bdf8,
-  medieval: 0xf59e0b,
-  alien: 0x10b981,
+  future: 0x2b7fff,
+  medieval: 0xc8963e,
+  alien: 0x1f8a70,
 };
-const VIOLET = 0xa855f7;
+const VIOLET = 0x6d4c9f;
+
+const vfxTexLoader = new THREE.TextureLoader();
+const vfxTexCache = new Map<string, THREE.Texture>();
+function getKenneyTexture(name: string): THREE.Texture | null {
+  if (typeof window === 'undefined') return null;
+  let tex = vfxTexCache.get(name);
+  if (!tex) {
+    tex = vfxTexLoader.load(`/assets/textures/vfx/${name}`);
+    vfxTexCache.set(name, tex);
+  }
+  return tex;
+}
 
 const PROFILES = {
   p: { duration: 0.35, ease: 'power3.out', lift: 0.10 },
@@ -507,7 +519,20 @@ export class PieceAnimationController {
       case 'orbital_laser':
       case 'laser_fire':
       case 'laser_lock':
-      case 'prism_refract':
+      case 'prism_refract': {
+        const tex = getKenneyTexture('crosshair-001.png') ?? getKenneyTexture('circle_05.png');
+        if (tex) {
+          const reticleGeo = new THREE.PlaneGeometry(0.92, 0.92);
+          const reticleMat = new THREE.MeshBasicMaterial({ map: tex, color, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+          const reticle = new THREE.Mesh(reticleGeo, reticleMat);
+          reticle.rotation.x = -Math.PI / 2;
+          reticle.position.set(to.x, 0.05, to.z);
+          this.surface(reticle, 0.65, (t) => {
+            reticle.rotation.z = t * Math.PI * 1.5;
+            reticle.scale.setScalar(0.8 + Math.sin(t * Math.PI) * 0.45);
+            reticleMat.opacity = 0.9 * (1 - t);
+          });
+        }
         if (faction === 'alien' && from) {
           this.synapticArc(from, to, VIOLET);
         } else if (from && type === 'prism_refract' && affected[0]) {
@@ -516,10 +541,10 @@ export class PieceAnimationController {
         } else if (from) {
           this.beam(from, to, color, type === 'laser_lock');
         } else {
-          // Ground-plane radar/EMP sweep (never generic vertical sky beam)
           this.shockwaveRing(to, color, 1.1, 0);
         }
         break;
+      }
       case 'warp_jump':
         if (from) {
           this.portal(from, color, false);

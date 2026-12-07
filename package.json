@@ -1,11 +1,14 @@
 {
   "name": "aether-chess",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.1.0",
+  "main": "electron/main.cjs",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "electron:dev": "vite --port 5173 & electron .",
+    "electron:build": "tsc -b && vite build && electron-builder --win --x64",
     "lint": "oxlint",
     "optimize:svg": "svgo -rf public/assets/pieces",
     "test:balance": "node scripts/test-balance.mjs",
@@ -41,11 +44,31 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
     "oxlint": "^1.94.0",
     "playwright": "^1.65.2",
     "svgo": "^4.1.0",
     "tailwindcss": "^4.3.5",
     "typescript": "~7.0.2",
     "vite": "^8.4.0"
+  },
+  "build": {
+    "appId": "com.aetherchess.factions",
+    "productName": "Aether Chess Factions",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "dir"
+      ]
+    }
   }
 }

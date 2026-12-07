@@ -1707,7 +1707,7 @@ export function App() {
       )}
       {viewMode !== '2d' ? (
         <>
-          <div id="aether-board-stage" className="fixed inset-y-0 left-0 right-0 lg:right-[360px] z-0">
+          <div id="aether-board-stage" className="fixed top-[52px] bottom-0 left-0 xl:left-[260px] right-0 lg:right-[360px] z-0">
             <ChessBoard3D
               gameState={gameState}
               displayBoard={displayBoard}

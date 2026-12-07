@@ -189,7 +189,7 @@ const MonumentalBoard: React.FC<{ faction: Exclude<FactionId, 'classic'>; effect
         color={FACTION_SPARK_COLORS[faction]}
       />}
 
-      <Environment files="/assets/hdri/studio_small_08_1k.hdr" environmentIntensity={0.78} />
+      <Environment files="/assets/hdri/photo_studio_loft_hall_4k.exr" environmentIntensity={0.68} />
       {effects && <EffectComposer>
         <Bloom
           intensity={0.36}

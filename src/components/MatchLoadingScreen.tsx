@@ -69,7 +69,7 @@ export const MatchLoadingScreen: React.FC<Props> = ({
         setPhaseLabel('Cargando mapa HDRI y compilando shaders...');
         updateProgress(82);
 
-        const hdrUrl = ARENA_HDRI_MAP[arenaEnv] ?? '/assets/hdri/studio_small_08_1k.hdr';
+        const hdrUrl = ARENA_HDRI_MAP[arenaEnv] ?? '/assets/hdri/photo_studio_loft_hall_4k.exr';
         await fetch(hdrUrl).catch(() => null);
         if (!active) return;
         updateProgress(92);

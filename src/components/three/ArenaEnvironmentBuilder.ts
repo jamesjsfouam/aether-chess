@@ -4,11 +4,11 @@ import { disposeObjectResources } from './disposeResources';
 import type { ArenaEnvironmentId } from '../../engine/types';
 
 export const ARENA_HDRI_MAP: Record<ArenaEnvironmentId, string> = {
-  orbital: '/assets/hdri/studio_small_08_1k.hdr',
-  obsidian: '/assets/hdri/dikhololo_night_1k.hdr',
-  hive: '/assets/hdri/moonless_golf_1k.hdr',
-  quantum: '/assets/hdri/royal_esplanade_1k.hdr',
-  forge: '/assets/hdri/venice_sunset_1k.hdr',
+  orbital: '/assets/hdri/ferndale_studio_04_4k.exr',
+  obsidian: '/assets/hdri/monkstown_castle_4k.exr',
+  hive: '/assets/hdri/pav_studio_03_4k.exr',
+  quantum: '/assets/hdri/photo_studio_loft_hall_4k.exr',
+  forge: '/assets/hdri/ferndale_studio_12_4k.exr',
 };
 
 const arenaGlbCache = new Map<string, Promise<THREE.Group | null>>();
