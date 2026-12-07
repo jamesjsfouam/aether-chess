@@ -67,24 +67,36 @@ for (const f of pngFiles) {
 }
 
 if (GEMINI_API_KEY) {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`;
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ contents: [{ parts }] }),
-  });
-  if (!res.ok) {
-    console.error('Gemini API error:', res.status, await res.text());
-    process.exit(1);
+  const models = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.0-flash'];
+  let succeeded = false;
+  for (const model of models) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-goog-api-key': GEMINI_API_KEY,
+      },
+      body: JSON.stringify({ contents: [{ parts }] }),
+    });
+    if (!res.ok) {
+      console.error(`Gemini API (${model}) error:`, res.status, await res.text());
+      continue;
+    }
+    const json = await res.json();
+    const report =
+      json.candidates?.[0]?.content?.parts?.map((p) => p.text).join('\n') ??
+      'Empty response';
+    const outReport = path.join(SHOTS_DIR, 'gemini-audit.md');
+    fs.writeFileSync(outReport, report, 'utf8');
+    console.log(`=== GEMINI AUDIT (${model}) ===\n` + report);
+    console.log(`\nSAVED_GEMINI_AUDIT: ${outReport}`);
+    succeeded = true;
+    break;
   }
-  const json = await res.json();
-  const report =
-    json.candidates?.[0]?.content?.parts?.map((p) => p.text).join('\n') ??
-    'Empty response';
-  const outReport = path.join(SHOTS_DIR, 'gemini-audit.md');
-  fs.writeFileSync(outReport, report, 'utf8');
-  console.log('=== GEMINI AUDIT ===\n' + report);
-  console.log(`\nSAVED_GEMINI_AUDIT: ${outReport}`);
+  if (!succeeded) {
+    console.error('All Gemini fallback models returned transient errors.');
+  }
 }
 
 if (OPENAI_API_KEY) {
@@ -113,12 +125,12 @@ if (OPENAI_API_KEY) {
   });
   if (!res.ok) {
     console.error('OpenAI/Codex API error:', res.status, await res.text());
-    process.exit(1);
+  } else {
+    const json = await res.json();
+    const report = json.choices?.[0]?.message?.content ?? 'Empty response';
+    const outReport = path.join(SHOTS_DIR, 'codex-audit.md');
+    fs.writeFileSync(outReport, report, 'utf8');
+    console.log('\n=== CODEX / OPENAI AUDIT ===\n' + report);
+    console.log(`\nSAVED_CODEX_AUDIT: ${outReport}`);
   }
-  const json = await res.json();
-  const report = json.choices?.[0]?.message?.content ?? 'Empty response';
-  const outReport = path.join(SHOTS_DIR, 'codex-audit.md');
-  fs.writeFileSync(outReport, report, 'utf8');
-  console.log('\n=== CODEX / OPENAI AUDIT ===\n' + report);
-  console.log(`\nSAVED_CODEX_AUDIT: ${outReport}`);
 }
