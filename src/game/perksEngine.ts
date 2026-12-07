@@ -17,6 +17,7 @@ export interface TowerRunState {
   activePerks: Record<string, number>;
   survivingRoster: SurvivingRoster;
   rerollsRemaining: number;
+  masteryPoints?: number;
 }
 
 export interface RolledPerkChoice {

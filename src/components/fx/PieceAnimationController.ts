@@ -1,3 +1,4 @@
+import { soundEngine } from '../../audio/soundEngine';
 import gsap from 'gsap';
 import * as THREE from 'three';
 import { disposeDynamicPieceGroup } from '../three/DynamicPieceLoader';
@@ -224,6 +225,7 @@ export class PieceAnimationController {
       mesh.position.set(from.x, 0, from.z);
       const progress = { t: 0 };
       let settled = false;
+      let sliding = false;
       const tween = gsap.to(progress, {
         t: 1,
         duration: castleDuration,
@@ -238,6 +240,10 @@ export class PieceAnimationController {
             if (endRing) endRing.scale.setScalar(pulse);
           } else if (t <= 0.79) {
             // Phase 2 (200-750ms): King glides at y=0; Rook arcs cleanly overhead at y=0.85
+            if (!sliding && type === 'k') {
+              sliding = true;
+              soundEngine.playCastlingSlide();
+            }
             const p2 = (t - 0.21) / 0.58;
             const eased = gsap.parseEase('power2.inOut')(p2);
             const lift = type === 'r' ? Math.sin(p2 * Math.PI) * 0.85 : 0;
@@ -252,7 +258,10 @@ export class PieceAnimationController {
             mesh.position.set(to.x, bounce, to.z);
             if (!settled) {
               settled = true;
-              if (type === 'k') this.cameraZoomOut?.(0);
+              if (type === 'k') {
+                this.cameraZoomOut?.(0);
+                soundEngine.playHeavyStoneLock();
+              }
               this.cameraShake(0.035);
             }
           }
