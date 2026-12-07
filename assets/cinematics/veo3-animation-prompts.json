@@ -1,0 +1,153 @@
+{
+  "version": "1.0.0",
+  "pipeline": "veo-3-image-to-video",
+  "resolution": "1920x1080",
+  "aspectRatio": "16:9",
+  "commonControlSuffix": "Keep the exact chessboard arena, lighting, and 3D chess piece designs from the starting frame. Smooth 60fps Unreal Engine 5 cinematic animation, dynamic camera shake on impact, realistic debris physics, zero text, zero UI.",
+  "finishers": [
+    {
+      "id": "future_pawn",
+      "faction": "future",
+      "piece": "pawn",
+      "keyframePath": "/assets/cinematics/keyframes/future_pawn_start.png",
+      "videoPath": "/assets/cinematics/future_pawn.mp4",
+      "prompt": "Time slows down with blue chromatic aberration; the white titanium pawn dashes forward leaving three holographic cyan afterimages and slices through the enemy king with a concentrated cyan energy blade. Keep the exact chessboard arena, lighting, and 3D chess piece designs from the starting frame. Smooth 60fps Unreal Engine 5 cinematic animation, dynamic camera shake on impact, realistic debris physics, zero text, zero UI."
+    },
+    {
+      "id": "future_knight",
+      "faction": "future",
+      "piece": "knight",
+      "keyframePath": "/assets/cinematics/keyframes/future_knight_start.png",
+      "videoPath": "/assets/cinematics/future_knight.mp4",
+      "prompt": "The white titanium knight plunges into a glowing cyan spatial portal opening on its tile, emerging instantly from a second portal mid-air above the enemy king and slamming down with an EMP shockwave. Keep the exact chessboard arena, lighting, and 3D chess piece designs from the starting frame. Smooth 60fps Unreal Engine 5 cinematic animation, dynamic camera shake on impact, realistic debris physics, zero text, zero UI."
+    },
+    {
+      "id": "future_bishop",
+      "faction": "future",
+      "piece": "bishop",
+      "keyframePath": "/assets/cinematics/keyframes/future_bishop_start.png",
+      "videoPath": "/assets/cinematics/future_bishop.mp4",
+      "prompt": "The white titanium bishop opens its miter, charging its floating cyan prism and firing a high-energy laser beam that ricochets off an energy barrier to pierce the enemy king. Keep the exact chessboard arena, lighting, and 3D chess piece designs from the starting frame. Smooth 60fps Unreal Engine 5 cinematic animation, dynamic camera shake on impact, realistic debris physics, zero text, zero UI."
+    },
+    {
+      "id": "future_rook",
+      "faction": "future",
+      "piece": "rook",
+      "keyframePath": "/assets/cinematics/keyframes/future_rook_start.png",
+      "videoPath": "/assets/cinematics/future_rook.mp4",
+      "prompt": "The white titanium rook opens its four crown battlements, exposing its spinning cyan plasma core as a vertical orbital ion beam strikes down from above onto the enemy king. Keep the exact chessboard arena, lighting, and 3D chess piece designs from the starting frame. Smooth 60fps Unreal Engine 5 cinematic animation, dynamic camera shake on impact, realistic debris physics, zero text, zero UI."
+    },
+    {
+      "id": "future_queen",
+      "faction": "future",
+      "piece": "queen",
+      "keyframePath": "/assets/cinematics/keyframes/future_queen_start.png",
+      "videoPath": "/assets/cinematics/future_queen.mp4",
+      "prompt": "Two opposing spheres of cyan and gold energy collide in front of the white titanium queen's tilted halo ring, forming a dark gravitational singularity orb that launches forward and implodes the enemy king. Keep the exact chessboard arena, lighting, and 3D chess piece designs from the starting frame. Smooth 60fps Unreal Engine 5 cinematic animation, dynamic camera shake on impact, realistic debris physics, zero text, zero UI."
+    },
+    {
+      "id": "future_king",
+      "faction": "future",
+      "piece": "king",
+      "keyframePath": "/assets/cinematics/keyframes/future_king_start.png",
+      "videoPath": "/assets/cinematics/future_king.mp4",
+      "prompt": "The white titanium king slams onto the board, sending glowing cyan circuit traces across the tiles that trap the enemy king inside a digital firewall before deconstructing it into cubes. Keep the exact chessboard arena, lighting, and 3D chess piece designs from the starting frame. Smooth 60fps Unreal Engine 5 cinematic animation, dynamic camera shake on impact, realistic debris physics, zero text, zero UI."
+    },
+    {
+      "id": "medieval_pawn",
+      "faction": "medieval",
+      "piece": "pawn",
+      "keyframePath": "/assets/cinematics/keyframes/medieval_pawn_start.png",
+      "videoPath": "/assets/cinematics/medieval_pawn.mp4",
+      "prompt": "The dark steel pawn raises its golden kite shield against incoming sparks, charges forward across the stone tiles, and impales the enemy king with its gilded spear-tip finial. Keep the exact chessboard arena, lighting, and 3D chess piece designs from the starting frame. Smooth 60fps Unreal Engine 5 cinematic animation, dynamic camera shake on impact, realistic debris physics, zero text, zero UI."
+    },
+    {
+      "id": "medieval_knight",
+      "faction": "medieval",
+      "piece": "knight",
+      "keyframePath": "/assets/cinematics/keyframes/medieval_knight_start.png",
+      "videoPath": "/assets/cinematics/medieval_knight.mp4",
+      "prompt": "The armored warhorse knight with its golden faceplate charges forward trailing golden embers, leaping into the air and shattering the enemy king with a heavy lance impact. Keep the exact chessboard arena, lighting, and 3D chess piece designs from the starting frame. Smooth 60fps Unreal Engine 5 cinematic animation, dynamic camera shake on impact, realistic debris physics, zero text, zero UI."
+    },
+    {
+      "id": "medieval_bishop",
+      "faction": "medieval",
+      "piece": "bishop",
+      "keyframePath": "/assets/cinematics/keyframes/medieval_bishop_start.png",
+      "videoPath": "/assets/cinematics/medieval_bishop.mp4",
+      "prompt": "The steel bishop's embedded amber crystal ignites, calling down a searing pillar of golden solar fire that engulfs and melts the enemy king. Keep the exact chessboard arena, lighting, and 3D chess piece designs from the starting frame. Smooth 60fps Unreal Engine 5 cinematic animation, dynamic camera shake on impact, realistic debris physics, zero text, zero UI."
+    },
+    {
+      "id": "medieval_rook",
+      "faction": "medieval",
+      "piece": "rook",
+      "keyframePath": "/assets/cinematics/keyframes/medieval_rook_start.png",
+      "videoPath": "/assets/cinematics/medieval_rook.mp4",
+      "prompt": "The fortified steel and gold rook launches upward like a meteor and crashes onto the enemy king's square with a seismic shockwave that cracks the stone tiles. Keep the exact chessboard arena, lighting, and 3D chess piece designs from the starting frame. Smooth 60fps Unreal Engine 5 cinematic animation, dynamic camera shake on impact, realistic debris physics, zero text, zero UI."
+    },
+    {
+      "id": "medieval_queen",
+      "faction": "medieval",
+      "piece": "queen",
+      "keyframePath": "/assets/cinematics/keyframes/medieval_queen_start.png",
+      "videoPath": "/assets/cinematics/medieval_queen.mp4",
+      "prompt": "The steel and ivory queen with its winged gold tiara ascends in a whirlwind of spectral forged swords that rain down in a cross formation, shattering the enemy king. Keep the exact chessboard arena, lighting, and 3D chess piece designs from the starting frame. Smooth 60fps Unreal Engine 5 cinematic animation, dynamic camera shake on impact, realistic debris physics, zero text, zero UI."
+    },
+    {
+      "id": "medieval_king",
+      "faction": "medieval",
+      "piece": "king",
+      "keyframePath": "/assets/cinematics/keyframes/medieval_king_start.png",
+      "videoPath": "/assets/cinematics/medieval_king.mp4",
+      "prompt": "The steel king's golden crown radiates an imperial amber shockwave across the board as a colossal broadsword of golden light descends from above onto the enemy king. Keep the exact chessboard arena, lighting, and 3D chess piece designs from the starting frame. Smooth 60fps Unreal Engine 5 cinematic animation, dynamic camera shake on impact, realistic debris physics, zero text, zero UI."
+    },
+    {
+      "id": "alien_pawn",
+      "faction": "alien",
+      "piece": "pawn",
+      "keyframePath": "/assets/cinematics/keyframes/alien_pawn_start.png",
+      "videoPath": "/assets/cinematics/alien_pawn.mp4",
+      "prompt": "The glossy black obsidian pawn skitters forward; its glowing emerald spore sac swells and ruptures, splashing bioluminescent acid plasma that dissolves the enemy king. Keep the exact chessboard arena, lighting, and 3D chess piece designs from the starting frame. Smooth 60fps Unreal Engine 5 cinematic animation, dynamic camera shake on impact, realistic debris physics, zero text, zero UI."
+    },
+    {
+      "id": "alien_knight",
+      "faction": "alien",
+      "piece": "knight",
+      "keyframePath": "/assets/cinematics/keyframes/alien_knight_start.png",
+      "videoPath": "/assets/cinematics/alien_knight.mp4",
+      "prompt": "The obsidian xenomorph knight phases into dark shadow-cloak, reappearing behind the enemy king with glowing green and violet dorsal nodes to slash it apart. Keep the exact chessboard arena, lighting, and 3D chess piece designs from the starting frame. Smooth 60fps Unreal Engine 5 cinematic animation, dynamic camera shake on impact, realistic debris physics, zero text, zero UI."
+    },
+    {
+      "id": "alien_bishop",
+      "faction": "alien",
+      "piece": "bishop",
+      "keyframePath": "/assets/cinematics/keyframes/alien_bishop_start.png",
+      "videoPath": "/assets/cinematics/alien_bishop.mp4",
+      "prompt": "The floating violet crystal inside the obsidian bishop's crown pulses with telekinetic waves, lifting the enemy king into the air before crushing it inward. Keep the exact chessboard arena, lighting, and 3D chess piece designs from the starting frame. Smooth 60fps Unreal Engine 5 cinematic animation, dynamic camera shake on impact, realistic debris physics, zero text, zero UI."
+    },
+    {
+      "id": "alien_rook",
+      "faction": "alien",
+      "piece": "rook",
+      "keyframePath": "/assets/cinematics/keyframes/alien_rook_start.png",
+      "videoPath": "/assets/cinematics/alien_rook.mp4",
+      "prompt": "Dark obsidian tendrils and emerald bio-plasma erupt from beneath the chessboard tiles around the alien rook, wrapping around the enemy king and dragging it into the abyss. Keep the exact chessboard arena, lighting, and 3D chess piece designs from the starting frame. Smooth 60fps Unreal Engine 5 cinematic animation, dynamic camera shake on impact, realistic debris physics, zero text, zero UI."
+    },
+    {
+      "id": "alien_queen",
+      "faction": "alien",
+      "piece": "queen",
+      "keyframePath": "/assets/cinematics/keyframes/alien_queen_start.png",
+      "videoPath": "/assets/cinematics/alien_queen.mp4",
+      "prompt": "The obsidian hive queen emits a violet-green sonic pulse from its horned crown, summoning a swarm of glowing bioluminescent locusts that engulf and disintegrate the enemy king. Keep the exact chessboard arena, lighting, and 3D chess piece designs from the starting frame. Smooth 60fps Unreal Engine 5 cinematic animation, dynamic camera shake on impact, realistic debris physics, zero text, zero UI."
+    },
+    {
+      "id": "alien_king",
+      "faction": "alien",
+      "piece": "king",
+      "keyframePath": "/assets/cinematics/keyframes/alien_king_start.png",
+      "videoPath": "/assets/cinematics/alien_king.mp4",
+      "prompt": "Bioluminescent green and violet filaments tether from the obsidian king's crown to the enemy king, draining its light before shattering the hollow shell. Keep the exact chessboard arena, lighting, and 3D chess piece designs from the starting frame. Smooth 60fps Unreal Engine 5 cinematic animation, dynamic camera shake on impact, realistic debris physics, zero text, zero UI."
+    }
+  ]
+}
