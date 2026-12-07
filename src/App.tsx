@@ -683,7 +683,7 @@ export function App() {
       if (ev.to) triggerComicPop(ev.to, 'BOSS PHASE 2 ACTIVATED', '#ef4444');
     } else if (ev.type === 'singularity_pulse') {
       soundEngine.playCapture('future');
-      if (ev.to) triggerComicPop(ev.to, 'Â¡RÃ‰PLICA!', '#10b981');
+      if (ev.to) triggerComicPop(ev.to, '¡RÉPLICA!', '#10b981');
     } else {
       soundEngine.playMove();
     }
@@ -875,7 +875,7 @@ export function App() {
           const secondSerialized = validateAndSerializeTurnFEN(secondTurnState);
           if (secondSerialized.valid) {
             const blackKingPos = { row: 0, col: 4 };
-            triggerComicPop(blackKingPos, 'JEFE II: Â¡DOBLE MOVIMIENTO!', '#f59e0b');
+            triggerComicPop(blackKingPos, 'JEFE II: ¡DOBLE MOVIMIENTO!', '#f59e0b');
             await new Promise((r) => window.setTimeout(r, 360));
             const secondBlackLegal = getAllLegalMoves(secondTurnState, 'b');
             if (secondBlackLegal.length > 0 && engine) {
@@ -1786,12 +1786,12 @@ export function App() {
             opponentName={
               storyMission ? storyMission.enemy
                 : opponentMode === 'campaign' && campaignRun
-                ? `Torre Piso ${campaignRun.currentFloor} Â· ${
+                ? `Torre Piso ${campaignRun.currentFloor} \u00B7 ${
                     TOWER_FLOORS[campaignRun.currentFloor - 1]?.bossName ?? 'GuardiÃ¡n'
                   }`
                 : gameMode === 'overpowered'
-                ? `AetherEngine IA Â· ${BOSS_TIERS[bossLevel].shortLabel}`
-                : `AetherEngine IA Â· ${DIFFICULTIES[difficulty].label}`
+                ? `AetherEngine IA \u00B7 ${BOSS_TIERS[bossLevel].shortLabel}`
+                : `AetherEngine IA \u00B7 ${DIFFICULTIES[difficulty].label}`
             }
             opponentSubtitle={
               gameMode === 'overpowered'
@@ -1800,7 +1800,7 @@ export function App() {
             }
             opponentClockMs={blackClockMs}
             opponentActive={!isGameOver && gameState.turn === 'b'}
-            playerName={`Jugador Â· ${
+            playerName={`Jugador \u00B7 ${
               deck.mode === 'mixed' ? 'Mazo Mixto' : FACTIONS[deck.mode].name
             }`}
             playerSubtitle={TIME_CONTROLS[timeControl].category}
@@ -1918,7 +1918,7 @@ export function App() {
         <div className="relative z-10 mx-auto mt-2 w-full max-w-2xl px-4">
           <div className="rounded-lg border border-rose-500/45 bg-slate-950/90 px-4 py-2 shadow-[0_0_24px_rgba(244,63,94,0.3)]">
             <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-[0.2em] text-rose-300">
-              <span>EL ARQUITECTO SUPREMO â€” FASE II: SOBRECARGA</span>
+              <span>EL ARQUITECTO SUPREMO — FASE II: SOBRECARGA</span>
               <span className="text-amber-300">AURA CARMESÃ ACTIVA</span>
             </div>
             <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-900">
@@ -1933,7 +1933,7 @@ export function App() {
           <CampaignClashBanner
             playerFaction={storyMission.faction}
             rivalFaction={storyMission.rival}
-            episodeTitle={`${storyMission.chapterTitle} Â· Episodio ${storyMission.level}`}
+            episodeTitle={`${storyMission.chapterTitle} \u00B7 Episodio ${storyMission.level}`}
             commanderName={storyMission.enemy}
             openingLine={storyMission.dialogues.onMatchStart}
           />
