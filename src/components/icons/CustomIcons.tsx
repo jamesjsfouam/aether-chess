@@ -1,8 +1,18 @@
 import React from 'react';
 
-interface IconProps {
+export interface IconProps {
   className?: string;
 }
+
+export const ACEmblemIcon: React.FC<IconProps> = ({ className = 'h-6 w-6' }) => (
+  <svg viewBox="0 0 208 208" fill="currentColor" className={className} aria-hidden="true">
+    <path
+      d="M0 16H160L0 176V16ZM16 208H192V96H208V16L192 0H160V48H128V16H96V80H144L16 208Z"
+      fillRule="evenodd"
+      clipRule="evenodd"
+    />
+  </svg>
+);
 
 export const FutureEmblemIcon: React.FC<IconProps> = ({ className = 'h-5 w-5' }) => (
   <svg viewBox="0 0 24 24" fill="none" className={className} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">

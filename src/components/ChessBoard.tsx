@@ -238,7 +238,7 @@ export const ChessBoard: React.FC<Props> = ({
 
   const cellSizePx = gridRef.current ? gridRef.current.clientWidth / 8 : 70;
   const isMateCinematic = !isViewingHistory && status === 'checkmate' && Boolean(checkmateMeta);
-  const focusSquare = brilliantEdit?.square ?? (isMateCinematic ? checkmateMeta?.defeatedKingSquare : null);
+  const focusSquare = brilliantEdit?.square ?? (isMateCinematic ? checkmateMeta?.defeatedKingSquare : lastMove?.to ?? null);
   const zoomOrigin = focusSquare
     ? `${(((flipped ? 7 - focusSquare.col : focusSquare.col) + 0.5) / 8) * 100}% ${
         (((flipped ? 7 - focusSquare.row : focusSquare.row) + 0.5) / 8) * 100
@@ -247,7 +247,7 @@ export const ChessBoard: React.FC<Props> = ({
 
   return (
     <motion.div
-      key={brilliantEdit ? brilliantEdit.id : isMateCinematic ? 'mate_cam' : shakeTrigger}
+      key={brilliantEdit ? brilliantEdit.id : isMateCinematic ? 'mate_cam' : `${shakeTrigger}-${lastMove?.to.row ?? 'x'}-${lastMove?.to.col ?? 'x'}`}
       style={{ transformOrigin: zoomOrigin }}
       animate={
         brilliantEdit
@@ -266,13 +266,13 @@ export const ChessBoard: React.FC<Props> = ({
             }
           : enableScreenShake && shakeTrigger > 0
           ? {
-              scale: [1, 1.08, 1],
-              rotate: [0, -1.1, 0],
+              scale: [1, 1.10, 1],
+              rotate: [0, -1.2, 0],
               x: [0, -6, 6, -3, 3, 0],
               y: [0, 3, -3, 2, -2, 0],
             }
           : status === 'check' && !isViewingHistory
-          ? { scale: [1, 1.06, 1], rotate: [0, 0.85, 0] }
+          ? { scale: [1, 1.09, 1], rotate: [0, 1.1, 0] }
           : { scale: 1, rotate: 0, x: 0, y: 0 }
       }
       transition={

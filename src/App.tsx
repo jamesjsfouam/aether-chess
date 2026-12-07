@@ -1707,7 +1707,7 @@ export function App() {
       )}
       {viewMode !== '2d' ? (
         <>
-          <div id="aether-board-stage" className="fixed inset-y-0 left-0 right-0 lg:right-[400px] z-0">
+          <div id="aether-board-stage" className="fixed inset-y-0 left-0 right-0 lg:right-[360px] z-0">
             <ChessBoard3D
               gameState={gameState}
               displayBoard={displayBoard}
@@ -1762,6 +1762,7 @@ export function App() {
             onFlipBoard={() => setFlipped((f) => !f)}
             onRequestHint={handleRequestHint}
             onResign={handleResign}
+            onOfferDraw={handleOfferDraw}
             onNewGame={handleRematch}
             onOpenSetup={() => setInSetup(true)}
             onOpenRules={() => setIsHowToPlayOpen(true)}
@@ -1824,6 +1825,7 @@ export function App() {
             onNavigatePly={setViewPlyIndex}
             capturedByWhite={gameState.capturedByWhite}
             capturedByBlack={gameState.capturedByBlack}
+            evalCp={evalCp}
           />
           )}
         </>

@@ -6,7 +6,7 @@ import { useReducedMotion } from 'framer-motion';
 import gsap from 'gsap';
 import * as THREE from 'three';
 import type { FactionId } from '../engine/types';
-import { DynamicPieceLoader } from './three/DynamicPieceLoader';
+import { DynamicPieceLoader, preloadMatchGlbScenes } from './three/DynamicPieceLoader';
 import { PieceAmbientParticles } from './three/PieceAmbientParticles';
 
 interface LobbyStage3DProps {
@@ -189,12 +189,12 @@ const MonumentalBoard: React.FC<{ faction: Exclude<FactionId, 'classic'>; effect
         color={FACTION_SPARK_COLORS[faction]}
       />}
 
-      <Environment files="/assets/hdri/studio_small_08_1k.hdr" environmentIntensity={0.85} />
+      <Environment files="/assets/hdri/studio_small_08_1k.hdr" environmentIntensity={0.78} />
       {effects && <EffectComposer>
         <Bloom
-          intensity={0.55}
-          luminanceThreshold={1.05}
-          luminanceSmoothing={0.22}
+          intensity={0.36}
+          luminanceThreshold={1.18}
+          luminanceSmoothing={0.25}
           mipmapBlur
         />
         <Vignette eskil={false} offset={0.25} darkness={0.62} />
@@ -205,6 +205,9 @@ const MonumentalBoard: React.FC<{ faction: Exclude<FactionId, 'classic'>; effect
 
 export const LobbyStage3D: React.FC<LobbyStage3DProps> = ({ faction }) => {
   const reducedMotion = useReducedMotion();
+  useEffect(() => {
+    void preloadMatchGlbScenes(['future', 'medieval', 'alien']);
+  }, []);
   return (
     <div
       aria-hidden="true"

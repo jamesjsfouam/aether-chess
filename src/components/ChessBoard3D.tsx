@@ -254,9 +254,9 @@ export const ChessBoard3D = memo(function ChessBoard3D({
       composer.addPass(new RenderPass(scene, camera));
       const bloomPass = new UnrealBloomPass(
         new THREE.Vector2(width, height),
-        0.42,
-        0.38,
-        1.25
+        0.26,
+        0.35,
+        1.45
       );
       composer.addPass(bloomPass);
       composer.addPass(new OutputPass());
@@ -773,24 +773,24 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     const tStrike = window.setTimeout(() => {
       if (attackerMesh) {
         if (meta.deliveringPiece === 'n') {
-          attackerMesh.position.set((ax + kx) * 0.5, 2.25, (az + kz) * 0.5);
+          attackerMesh.position.set((ax + kx) * 0.5, 2.4, (az + kz) * 0.5);
           window.setTimeout(() => {
             if (attackerMesh) attackerMesh.position.set(ax, 0, az);
           }, 420);
         } else if (meta.deliveringPiece === 'b') {
-          slashMat.opacity = 0.95;
+          slashMat.opacity = 0.96;
           attackerMesh.rotation.y += Math.PI;
         } else if (meta.deliveringPiece === 'r') {
           attackerMesh.position.set((ax + kx) * 0.65, 0.04, (az + kz) * 0.65);
-          shakeRef.current = Math.max(shakeRef.current, 0.25);
+          shakeRef.current = Math.max(shakeRef.current, 0.28);
           window.setTimeout(() => {
             if (attackerMesh) attackerMesh.position.set(ax, 0, az);
           }, 420);
         } else if (meta.deliveringPiece === 'q') {
-          attackerMesh.position.set(ax, 0.85, az);
+          attackerMesh.position.set(ax, 0.95, az);
           attackerMesh.rotation.y += Math.PI * 1.5;
-          slashMat.opacity = 0.85;
-          orbMat.opacity = 0.9;
+          slashMat.opacity = 0.9;
+          orbMat.opacity = 0.95;
           window.setTimeout(() => {
             if (attackerMesh) attackerMesh.position.set(ax, 0, az);
           }, 520);
@@ -810,23 +810,68 @@ export const ChessBoard3D = memo(function ChessBoard3D({
       ring.scale.set(2.4, 2.4, 1);
     }, 380);
 
+    // Custom Faction King Destruction Particles (Voxels / Stone Shards / Bio Bubbles)
+    const burstCount = 28;
+    const burstGeo =
+      meta.faction === 'future'
+        ? new THREE.BoxGeometry(0.11, 0.11, 0.11)
+        : meta.faction === 'alien'
+        ? new THREE.SphereGeometry(0.09, 10, 8)
+        : new THREE.OctahedronGeometry(0.12, 0);
+    const burstMat = new THREE.MeshBasicMaterial({
+      color: meta.faction === 'future' ? 0x2b7fff : meta.faction === 'alien' ? 0x1f8a70 : 0xc8963e,
+      transparent: true,
+      opacity: 0,
+    });
+    const burstGroup = new THREE.Group();
+    const burstPieces = Array.from({ length: burstCount }, (_, idx) => {
+      const m = new THREE.Mesh(burstGeo, burstMat);
+      const ang = (idx / burstCount) * Math.PI * 2;
+      const spd = 0.6 + (idx % 5) * 0.35;
+      m.userData = { vx: Math.cos(ang) * spd, vy: 1.2 + (idx % 4) * 0.55, vz: Math.sin(ang) * spd };
+      m.position.set(kx, 0.45, kz);
+      burstGroup.add(m);
+      return m;
+    });
+    scene?.add(burstGroup);
+    let burstStart = 0;
+    let burstRaf = 0;
+    const tickBurst = (now: number) => {
+      if (!burstStart) burstStart = now;
+      const t = Math.min(1, (now - burstStart) / 1400);
+      burstMat.opacity = 0.95 * (1 - t);
+      for (const m of burstPieces) {
+        const { vx, vy, vz } = m.userData as { vx: number; vy: number; vz: number };
+        if (meta.faction === 'future') {
+          m.position.set(kx + vx * t * 0.9, 0.45 + vy * t * 1.6, kz + vz * t * 0.9);
+        } else if (meta.faction === 'alien') {
+          m.position.set(kx + vx * t * 1.1, 0.35 + Math.sin(t * 6 + vx) * 0.3 + vy * t * 0.6, kz + vz * t * 1.1);
+        } else {
+          m.position.set(kx + vx * t * 1.6, Math.max(0.08, 0.45 + vy * t - 2.6 * t * t), kz + vz * t * 1.6);
+        }
+        m.rotation.x += 0.08;
+        m.rotation.y += 0.1;
+        m.scale.setScalar(Math.max(0.05, 1 - t * 0.85));
+      }
+      if (t < 1) burstRaf = requestAnimationFrame(tickBurst);
+    };
+
     const tImpact = window.setTimeout(() => {
       triggerBulletTimeImpact(1400);
-      shakeRef.current = Math.max(shakeRef.current, 0.32);
+      shakeRef.current = Math.max(shakeRef.current, 0.35);
       if (scene) {
         shards.spawnExplosion(scene, kx, kz, factionColor, pieceMeshesRef.current);
         decalSystemRef.current?.spawnDecal(scene, kx, kz, factionColor);
         shardRaf = requestAnimationFrame(tickShards);
+        burstRaf = requestAnimationFrame(tickBurst);
       }
       if (defeatedKingMesh) {
-        if (meta.faction === 'future') {
-          defeatedKingMesh.scale.setScalar(0.18);
-          defeatedKingMesh.rotation.y += Math.PI * 0.7;
-        } else if (meta.faction === 'alien') {
-          defeatedKingMesh.scale.set(1.25, 0.12, 1.25);
+        if (meta.faction === 'future' || meta.faction === 'alien') {
+          defeatedKingMesh.visible = false;
         } else {
           defeatedKingMesh.rotation.z = Math.PI / 2;
           defeatedKingMesh.position.y = 0.24;
+          defeatedKingMesh.scale.setScalar(0.85);
         }
       }
       ring.scale.set(4.5, 4.5, 1);
@@ -836,7 +881,9 @@ export const ChessBoard3D = memo(function ChessBoard3D({
 
     const tDone = window.setTimeout(() => {
       if (defeatedKingMesh) {
+        defeatedKingMesh.visible = true;
         defeatedKingMesh.scale.setScalar(1);
+        defeatedKingMesh.rotation.z = 0;
       }
       onCheckmateCinematicComplete?.();
     }, 3500);
@@ -846,10 +893,16 @@ export const ChessBoard3D = memo(function ChessBoard3D({
       window.clearTimeout(tImpact);
       window.clearTimeout(tDone);
       if (shardRaf) cancelAnimationFrame(shardRaf);
+      if (burstRaf) cancelAnimationFrame(burstRaf);
       if (scene) shards.dispose(scene);
       if (defeatedKingMesh) {
+        defeatedKingMesh.visible = true;
         defeatedKingMesh.scale.setScalar(1);
+        defeatedKingMesh.rotation.z = 0;
       }
+      scene?.remove(burstGroup);
+      burstGeo.dispose();
+      burstMat.dispose();
       scene?.remove(slashBeam);
       scene?.remove(ring);
       scene?.remove(orb);

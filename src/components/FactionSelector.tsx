@@ -14,12 +14,11 @@ import {
 import { ArmyBuilderScreen, type PartialDeckSlots } from './ArmyBuilderScreen';
 import { AtmosphericBackdrop } from './AtmosphericBackdrop';
 import { LobbyStage3D } from './LobbyStage3D';
-import { FilmReelIcon, TowerSpireIcon } from './icons/CustomIcons';
+import { ACEmblemIcon, FilmReelIcon, TowerSpireIcon } from './icons/CustomIcons';
 import type { CampaignRunState } from '../engine/campaign';
 import {
   BOSS_TIERS,
   DIFFICULTIES,
-  FACTIONS,
   TACTICAL_ENERGY_BUDGET,
   TIME_CONTROLS,
   computeDeckMode,
@@ -67,8 +66,17 @@ interface Props {
 }
 
 const factions = ['future', 'medieval', 'alien'] as const;
+const FACTION_BRAND: Record<
+  (typeof factions)[number],
+  { code: string; name: string; sub: string; color: string }
+> = {
+  future: { code: '01', name: 'HORIZONTE', sub: 'Protocolo Aethelgard', color: '#2B7FFF' },
+  medieval: { code: '02', name: 'VALDRIS', sub: 'Juramento de Hierro', color: '#C8963E' },
+  alien: { code: '03', name: 'XYLAR', sub: 'Mente Colmena', color: '#1F8A70' },
+};
+
 const fieldClass =
-  'w-full rounded-lg border border-white/[0.08] bg-[#1A1D23] px-2.5 py-1.5 text-xs font-semibold text-[#F2EFE9] tabular-nums focus:outline-none focus:border-white/25';
+  'w-full min-h-[36px] rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] px-2.5 py-1.5 text-xs font-medium text-[#F4F1EA] tabular-nums focus:outline-none focus:border-[#94A3B8]';
 
 export function FactionSelector(props: Props) {
   const [section, setSection] = useState<'hub' | 'duel' | 'tower' | 'archive'>('hub');
@@ -88,6 +96,8 @@ export function FactionSelector(props: Props) {
   const matchMode = isTower ? 'tactical' : gameMode;
   const cost = deck ? getDeckEnergyCost(deck) : 0;
   const canStart = Boolean(deck && (matchMode === 'overpowered' || cost <= TACTICAL_ENERGY_BUDGET));
+  const activeFactionMode = deck ? computeDeckMode(deck) : 'mixed';
+  const tcMeta = TIME_CONTROLS[timeControl];
 
   const cards = [
     {
@@ -101,7 +111,7 @@ export function FactionSelector(props: Props) {
       title: 'Duelo táctico vs IA',
       subtitle: 'Configura reglas y reloj',
       icon: Swords,
-      accent: '#81b64c',
+      accent: '#C8963E',
       select: () => setSection('duel'),
     },
     {
@@ -141,14 +151,14 @@ export function FactionSelector(props: Props) {
   };
 
   return (
-    <main className="relative h-dvh w-screen overflow-hidden bg-[#121417] text-[#F2EFE9]">
+    <main className="relative h-dvh w-screen overflow-hidden bg-[#121417] text-[#F4F1EA]">
       {/* 100vw x 100vh 3D Studio Protagonist Stage */}
       <AtmosphericBackdrop faction={backdrop} />
       <LobbyStage3D faction={backdrop} />
 
-      {/* Left Fixed Rail (300px in Hub; wider only when inspecting Armory/Duel) */}
+      {/* Left Fixed Rail (300px in Hub; Figma Brand Book A-C / v1.1) */}
       <aside
-        className={`relative z-10 flex h-full flex-col border-r border-white/[0.08] bg-[#121417]/92 backdrop-blur-xl shadow-2xl transition-all duration-300 ${
+        className={`relative z-10 flex h-full flex-col border-r border-[#2A2F3A] bg-[#121417]/94 backdrop-blur-md transition-all duration-300 ${
           section === 'archive'
             ? 'w-full max-w-[780px]'
             : section === 'hub'
@@ -156,38 +166,26 @@ export function FactionSelector(props: Props) {
             : 'w-full sm:w-[360px]'
         }`}
       >
-        {/* Minimalist Geometric Header */}
-        <header className="flex items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-3.5">
-          <div className="flex items-center gap-2.5 min-w-0">
+        {/* Solid Brand Plate */}
+        <header className="flex items-center justify-between gap-2 border-b border-[#2A2F3A] px-4 py-3.5">
+          <div className="flex items-center gap-3 min-w-0">
             {section !== 'hub' ? (
               <button
                 onClick={() => setSection('hub')}
                 aria-label="Volver al menú"
-                className="rounded-lg border border-white/[0.08] bg-[#1A1D23] p-1.5 text-slate-300 hover:text-white cursor-pointer"
+                className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] text-[#F4F1EA] hover:border-[#94A3B8] cursor-pointer"
               >
-                <ArrowLeft size={16} />
+                <ArrowLeft size={18} strokeWidth={1.75} />
               </button>
             ) : (
-              <svg
-                width="24"
-                height="24"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="#81b64c"
-                strokeWidth="1.75"
-                className="shrink-0"
-              >
-                <polygon points="12 2 20 7 20 17 12 22 4 17 4 7" />
-                <polyline points="4 7 12 12 20 7" />
-                <line x1="12" y1="22" x2="12" y2="12" />
-              </svg>
+              <ACEmblemIcon className="h-9 w-9 shrink-0 text-[#F4F1EA]" />
             )}
             <div className="min-w-0">
-              <h1 className="font-display truncate text-sm font-extrabold tracking-tight text-[#F2EFE9]">
+              <h1 className="font-display truncate text-base font-bold tracking-tight text-[#F4F1EA]">
                 AETHER CHESS
               </h1>
-              <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">
-                FACTIONS
+              <div className="font-mono text-[10px] tracking-[0.26em] text-[#94A3B8]">
+                F A C T I O N S
               </div>
             </div>
           </div>
@@ -198,12 +196,12 @@ export function FactionSelector(props: Props) {
                 onClick={props.onToggleMusic}
                 aria-label={props.musicMuted ? 'Activar música' : 'Silenciar música'}
                 title={props.musicMuted ? 'Activar música' : 'Silenciar música'}
-                className="rounded-lg border border-white/[0.08] bg-[#1A1D23] p-1.5 hover:bg-white/10 cursor-pointer"
+                className="flex h-9 w-9 items-center justify-center rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] hover:border-[#94A3B8] cursor-pointer"
               >
                 {props.musicMuted ? (
-                  <VolumeX size={15} className="text-slate-400" />
+                  <VolumeX size={16} strokeWidth={1.75} className="text-[#94A3B8]" />
                 ) : (
-                  <Music size={15} className="text-[#81b64c]" />
+                  <Music size={16} strokeWidth={1.75} className="text-[#C8963E]" />
                 )}
               </button>
             )}
@@ -211,17 +209,17 @@ export function FactionSelector(props: Props) {
               onClick={props.onOpenHowToPlay}
               aria-label="Cómo jugar"
               title="Cómo jugar"
-              className="rounded-lg border border-white/[0.08] bg-[#1A1D23] p-1.5 text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
+              className="flex h-9 w-9 items-center justify-center rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] text-[#94A3B8] hover:border-[#94A3B8] hover:text-[#F4F1EA] cursor-pointer"
             >
-              <BookOpen size={15} />
+              <BookOpen size={16} strokeWidth={1.75} />
             </button>
             <button
               onClick={props.onOpenSettings}
               aria-label="Ajustes"
               title="Ajustes"
-              className="rounded-lg border border-white/[0.08] bg-[#1A1D23] p-1.5 text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
+              className="flex h-9 w-9 items-center justify-center rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] text-[#94A3B8] hover:border-[#94A3B8] hover:text-[#F4F1EA] cursor-pointer"
             >
-              <Settings size={15} />
+              <Settings size={16} strokeWidth={1.75} />
             </button>
           </div>
         </header>
@@ -229,26 +227,27 @@ export function FactionSelector(props: Props) {
         {/* Scrollable Navigation / Sub-Panel */}
         <div className="min-h-0 flex-1 overflow-y-auto px-3.5 py-3">
           {section === 'hub' ? (
-            <nav aria-label="Modos de juego" className="flex flex-col gap-1.5">
+            <nav aria-label="Modos de juego" className="flex flex-col gap-2">
               {cards.map(({ title, subtitle, icon: Icon, accent, select }) => (
                 <button
                   key={title}
                   onClick={select}
-                  className="group flex items-center gap-3 rounded-xl border border-white/[0.08] bg-[#1A1D23]/90 px-3 py-2.5 text-left transition hover:border-white/25 hover:bg-[#22262e] cursor-pointer"
+                  className="group flex min-h-[48px] items-center gap-3 rounded-[2px] border border-[#2A2F3A] bg-[#121417] px-3 py-2 text-left transition hover:border-[#94A3B8] hover:bg-[#1A1D23] cursor-pointer"
                 >
                   <div
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[#121417]"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23]"
                     style={{ color: accent }}
                   >
                     <Icon className="h-4 w-4" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-xs font-extrabold text-[#F2EFE9]">{title}</div>
-                    <div className="truncate text-[11px] text-slate-400">{subtitle}</div>
+                    <div className="truncate text-sm font-medium text-[#F4F1EA]">{title}</div>
+                    <div className="truncate text-[11px] text-[#94A3B8]">{subtitle}</div>
                   </div>
                   <ArrowRight
-                    size={14}
-                    className="shrink-0 text-slate-500 transition group-hover:translate-x-0.5 group-hover:text-slate-200"
+                    size={15}
+                    strokeWidth={1.75}
+                    className="shrink-0 text-[#94A3B8] transition group-hover:translate-x-0.5 group-hover:text-[#F4F1EA]"
                   />
                 </button>
               ))}
@@ -258,30 +257,30 @@ export function FactionSelector(props: Props) {
               {isArchive ? (
                 <div className="flex flex-wrap gap-2">
                   <button
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#1A1D23] px-3 py-1.5 text-xs font-bold text-[#F2EFE9] hover:bg-white/10 cursor-pointer"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] px-3 py-1.5 text-xs font-medium text-[#F4F1EA] hover:border-[#94A3B8] cursor-pointer"
                     onClick={props.onOpenFinisherGallery}
                   >
                     <FilmReelIcon className="h-4 w-4" /> Ejecuciones
                   </button>
                   <button
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#1A1D23] px-3 py-1.5 text-xs font-bold text-[#F2EFE9] hover:bg-white/10 cursor-pointer"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] px-3 py-1.5 text-xs font-medium text-[#F4F1EA] hover:border-[#94A3B8] cursor-pointer"
                     onClick={props.onOpenMastery}
                   >
-                    <Trophy size={14} /> Hazañas
+                    <Trophy size={15} strokeWidth={1.75} /> Hazañas
                   </button>
                 </div>
               ) : (
-                <div className="flex flex-col gap-2.5 rounded-xl border border-white/[0.08] bg-[#1A1D23]/80 p-3">
+                <div className="flex flex-col gap-2.5 rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] p-3">
                   {isTower && props.savedCampaignRun && (
                     <button
                       onClick={props.onContinueCampaign}
-                      className="rounded-lg border border-[#C8963E]/60 bg-[#C8963E]/10 px-3 py-2 text-xs font-bold text-[#f3d18d] tabular-nums cursor-pointer"
+                      className="min-h-[44px] rounded-[2px] border border-[#C8963E] bg-[#121417] px-3 py-2 text-xs font-medium text-[#C8963E] tabular-nums cursor-pointer"
                     >
                       Continuar piso {props.savedCampaignRun.currentFloor}
                     </button>
                   )}
                   {!isTower && (
-                    <label className="text-[11px] font-bold text-slate-300">
+                    <label className="text-[11px] font-medium text-[#94A3B8]">
                       Reglas
                       <select
                         className={`${fieldClass} mt-1`}
@@ -294,7 +293,7 @@ export function FactionSelector(props: Props) {
                     </label>
                   )}
                   {!isTower && gameMode === 'overpowered' && (
-                    <label className="text-[11px] font-bold text-slate-300">
+                    <label className="text-[11px] font-medium text-[#94A3B8]">
                       Comandante
                       <select
                         className={`${fieldClass} mt-1`}
@@ -312,9 +311,9 @@ export function FactionSelector(props: Props) {
                   <button
                     disabled={!canStart}
                     onClick={handleQuickPlay}
-                    className="flex min-h-9 items-center justify-center gap-2 rounded-lg bg-[#81b64c] px-4 text-xs font-extrabold text-[#10190c] transition hover:bg-[#8ec558] disabled:opacity-50 cursor-pointer"
+                    className="flex min-h-[48px] items-center justify-center gap-2 rounded-[2px] bg-[#C8963E] px-4 text-sm font-medium text-[#121417] transition hover:bg-[#d6a348] disabled:opacity-50 cursor-pointer"
                   >
-                    {isTower ? 'Entrar a la torre' : 'Jugar'} <ArrowRight size={15} />
+                    {isTower ? 'Entrar a la torre' : 'Iniciar partida'} <ArrowRight size={16} strokeWidth={1.75} />
                   </button>
                 </div>
               )}
@@ -330,14 +329,14 @@ export function FactionSelector(props: Props) {
           )}
         </div>
 
-        {/* Compact Bottom Configuration Bar */}
-        <footer className="shrink-0 space-y-2 border-t border-white/[0.08] bg-[#121417] px-3.5 py-3">
+        {/* Compact Bottom Configuration Bar + Official Oro Viejo CTA */}
+        <footer className="shrink-0 space-y-2.5 border-t border-[#2A2F3A] bg-[#121417] px-3.5 py-3">
           <div className="grid grid-cols-2 gap-2">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <label className="text-[10px] font-mono uppercase tracking-wider text-[#94A3B8]">
               Facción
               <select
                 className={`${fieldClass} mt-0.5`}
-                value={deck ? computeDeckMode(deck) : 'mixed'}
+                value={activeFactionMode}
                 onChange={(e) => {
                   const faction = e.target.value as (typeof factions)[number];
                   setSlots(createPresetDeck(faction).slots);
@@ -349,13 +348,13 @@ export function FactionSelector(props: Props) {
                 </option>
                 {factions.map((f) => (
                   <option key={f} value={f}>
-                    {FACTIONS[f].name}
+                    {FACTION_BRAND[f].code} · {FACTION_BRAND[f].name}
                   </option>
                 ))}
               </select>
             </label>
 
-            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <label className="text-[10px] font-mono uppercase tracking-wider text-[#94A3B8]">
               Rival
               <select
                 className={`${fieldClass} mt-0.5`}
@@ -365,13 +364,13 @@ export function FactionSelector(props: Props) {
                 <option value="classic">Clásico</option>
                 {factions.map((f) => (
                   <option key={f} value={f}>
-                    {FACTIONS[f].name}
+                    {FACTION_BRAND[f].code} · {FACTION_BRAND[f].name}
                   </option>
                 ))}
               </select>
             </label>
 
-            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <label className="text-[10px] font-mono uppercase tracking-wider text-[#94A3B8]">
               Nivel IA
               <select
                 className={`${fieldClass} mt-0.5`}
@@ -386,7 +385,7 @@ export function FactionSelector(props: Props) {
               </select>
             </label>
 
-            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <label className="text-[10px] font-mono uppercase tracking-wider text-[#94A3B8]">
               Reloj
               <select
                 className={`${fieldClass} mt-0.5`}
@@ -402,29 +401,65 @@ export function FactionSelector(props: Props) {
             </label>
           </div>
 
-          <div className="flex items-center justify-between gap-2 pt-0.5">
-            <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-300 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={props.autoArena}
-                onChange={props.onToggleAutoArena}
-                className="accent-[#2B7FFF]"
-              />
-              Arena aleatoria
-            </label>
+          <label className="flex items-center gap-2 text-[11px] font-medium text-[#94A3B8] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={props.autoArena}
+              onChange={props.onToggleAutoArena}
+              className="accent-[#C8963E]"
+            />
+            Rotación aleatoria de arena
+          </label>
 
-            {section === 'hub' && (
+          {section === 'hub' && (
+            <div className="space-y-1.5">
               <button
                 disabled={!canStart}
                 onClick={handleQuickPlay}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#81b64c] px-3 py-1.5 text-xs font-extrabold text-[#10190c] transition hover:bg-[#8ec558] disabled:opacity-50 cursor-pointer"
+                className="flex min-h-[48px] w-full items-center justify-center rounded-[2px] bg-[#C8963E] px-4 text-sm font-medium text-[#121417] transition hover:bg-[#d6a348] disabled:opacity-50 cursor-pointer"
               >
-                Jugar <ArrowRight size={14} />
+                Iniciar partida
               </button>
-            )}
-          </div>
+              <div className="flex h-8 items-center justify-center rounded-[2px] border border-[#2A2F3A] bg-[#121417] px-2 font-mono text-[11px] tabular-nums text-[#94A3B8]">
+                CLASIFICATORIA · {tcMeta.label.toUpperCase()}
+              </div>
+            </div>
+          )}
         </footer>
       </aside>
+
+      {/* Bottom-Right Official 3 Faction Plates over Live 3D Diorama */}
+      {section === 'hub' && (
+        <div className="pointer-events-auto fixed bottom-6 right-6 z-10 hidden gap-3 xl:flex">
+          {factions.map((f) => {
+            const meta = FACTION_BRAND[f];
+            const isSelected = activeFactionMode === f || backdrop === f;
+            return (
+              <button
+                key={f}
+                onClick={() => {
+                  setSlots(createPresetDeck(f).slots);
+                  setBackdrop(f);
+                }}
+                style={{
+                  borderColor: isSelected ? meta.color : '#2A2F3A',
+                }}
+                className={`flex w-[220px] flex-col gap-0.5 rounded-[2px] bg-[#121417]/95 px-3.5 py-2.5 text-left transition cursor-pointer ${
+                  isSelected ? 'border-2' : 'border hover:border-[#94A3B8]'
+                }`}
+              >
+                <span
+                  className="font-mono text-xs font-medium"
+                  style={{ color: isSelected ? meta.color : '#F4F1EA' }}
+                >
+                  {meta.code} · {meta.name}
+                </span>
+                <span className="text-[11px] text-[#94A3B8]">{meta.sub}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </main>
   );
 }

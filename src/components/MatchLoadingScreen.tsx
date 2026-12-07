@@ -113,10 +113,17 @@ export const MatchLoadingScreen: React.FC<Props> = ({
       data-testid="match-loading-screen"
       initial={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: 0.45, ease: 'easeOut' }}
-      className="fixed inset-0 z-[70] flex flex-col items-center justify-center bg-[#060911]/96 px-6 text-slate-100 backdrop-blur-2xl"
+      transition={{ duration: 0.4, ease: 'easeOut' }}
+      className="fixed inset-0 z-[70] flex flex-col items-center justify-center bg-[#121417]/97 px-6 text-[#F4F1EA] backdrop-blur-2xl"
+      style={{
+        backgroundImage:
+          `radial-gradient(circle at 50% 42%, ${accent}1f 0%, transparent 56%), ` +
+          'linear-gradient(rgba(42,47,58,0.22) 1px, transparent 1px), ' +
+          'linear-gradient(90deg, rgba(42,47,58,0.22) 1px, transparent 1px)',
+        backgroundSize: '100% 100%, 36px 36px, 36px 36px',
+      }}
     >
-      <div className="liquid-glass w-full max-w-md rounded-3xl border border-white/15 bg-[#0b1019]/85 p-6 shadow-2xl">
+      <div className="w-full max-w-md rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23]/95 p-6 shadow-2xl">
         <div className="flex items-center gap-3.5">
           <div
             className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/15 bg-white/5"

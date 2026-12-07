@@ -7,8 +7,10 @@
     --surface-base: #121417;
     --surface-elevated: #1A1D23;
     --surface-inset: #0e1013;
-    --border-hairline: rgba(255, 255, 255, 0.08);
-    --ivory-stone: #F2EFE9;
+    --border-hairline: #2A2F3A;
+    --border-subtle: #2A2F3A;
+    --ivory-stone: #F4F1EA;
+    --gold-primary: #C8963E;
     --bevel-top: rgba(255, 255, 255, 0.08);
   }
 

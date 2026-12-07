@@ -377,26 +377,29 @@ export class PieceAnimationController {
   }
 
   private beam(from: BoardPoint, to: BoardPoint, color: number, charging: boolean) {
-    const start = new THREE.Vector3(from.x, 0.62, from.z);
-    const end = new THREE.Vector3(to.x, 0.62, to.z);
+    const start = new THREE.Vector3(from.x, 0.85, from.z);
+    const end = new THREE.Vector3(to.x, 0.45, to.z);
     const direction = end.clone().sub(start);
     const length = direction.length();
     if (length < 0.01) return;
     const group = new THREE.Group();
     group.position.copy(start).lerp(end, 0.5);
     group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
-    const radii = charging ? [0.024, 0.06] : [0.055, 0.15, 0.26];
+    const radii = charging ? [0.032, 0.075] : [0.065, 0.16, 0.28];
     const layers = radii.map((radius, i) => {
       const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, 16, 1, true), glow(i === 0 ? 0xe0faff : color, 1));
       group.add(mesh);
       return mesh;
     });
-    this.effect(group, charging ? 0.36 : 0.53, (t) => {
+    this.effect(group, charging ? 0.55 : 0.72, (t) => {
       const envelope = Math.min(1, t * 13) * (1 - t) ** 0.85;
       group.scale.set(0.3 + envelope * 0.94, Math.min(1, 0.15 + t * 9), 0.3 + envelope * 0.94);
-      layers.forEach((mesh, i) => { mesh.material.opacity = envelope * [0.92, 0.38, 0.17][i]; });
+      layers.forEach((mesh, i) => { mesh.material.opacity = envelope * [0.95, 0.45, 0.22][i]; });
     }, () => layers.forEach((mesh) => { mesh.geometry.dispose(); mesh.material.dispose(); }));
-    if (!charging) this.shockwaveRing(to, color, 0.85, 0.08);
+    if (!charging) {
+      this.shockwaveRing(to, color, 0.95, 0.08);
+      this.particles(new THREE.Vector3(to.x, 0.45, to.z), 'future', 'impact', 16);
+    }
   }
 
   private shield(at: BoardPoint, color: number) {
@@ -518,9 +521,13 @@ export class PieceAnimationController {
         }
         break;
       case 'warp_jump':
-        if (from) this.portal(from, color, false);
+        if (from) {
+          this.portal(from, color, false);
+          this.particles(new THREE.Vector3(from.x, 0.25, from.z), 'future', 'capture', 16);
+        }
         this.portal(to, color, true);
-        this.shockwaveRing(to, color, 0.85, 0.15);
+        this.particles(new THREE.Vector3(to.x, 0.25, to.z), 'future', 'capture', 18, undefined, 0.15);
+        this.shockwaveRing(to, color, 0.95, 0.15);
         break;
       case 'shield_bounce':
       case 'blessing':

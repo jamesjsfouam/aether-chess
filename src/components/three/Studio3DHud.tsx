@@ -14,6 +14,7 @@ import {
   Flag,
   Flame,
   Grid2X2,
+  Handshake,
   Lightbulb,
   LineChart,
   Maximize2,
@@ -36,9 +37,9 @@ import type {
   Piece,
   PieceType,
 } from '../../engine/types';
-import { ABILITIES, FACTIONS, PIECE_LABELS } from '../../engine/factions';
+import { ABILITIES, PIECE_LABELS } from '../../engine/factions';
 import { FactionPieceSVG } from '../pieces/FactionPieceSVG';
-import { CheckReticleIcon } from '../icons/CustomIcons';
+import { ACEmblemIcon, CheckReticleIcon } from '../icons/CustomIcons';
 import { MoveClassificationBadge } from '../icons/MoveClassificationBadges';
 
 interface Props {
@@ -56,6 +57,7 @@ interface Props {
   onFlipBoard: () => void;
   onRequestHint: () => void;
   onResign: () => void;
+  onOfferDraw?: () => void;
   onNewGame: () => void;
   onOpenSetup: () => void;
   onOpenRules: () => void;
@@ -92,7 +94,15 @@ interface Props {
   onNavigatePly?: (ply: number | null) => void;
   capturedByWhite?: PieceType[];
   capturedByBlack?: PieceType[];
+  evalCp?: number;
 }
+
+const FACTION_TAG: Record<FactionId, string> = {
+  classic: 'CLÁSICO',
+  future: '01 · HORIZONTE',
+  medieval: '02 · VALDRIS',
+  alien: '03 · XYLAR',
+};
 
 function formatClock(ms: number | null): string {
   if (ms === null || !Number.isFinite(ms)) return '∞';
@@ -100,7 +110,7 @@ function formatClock(ms: number | null): string {
   const totalSec = Math.max(0, Math.ceil(ms / 1000));
   const m = Math.floor(totalSec / 60);
   const s = totalSec % 60;
-  return `${m}:${s.toString().padStart(2, '0')}`;
+  return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
 }
 
 const ARENA_OPTIONS: {
@@ -130,6 +140,7 @@ export const Studio3DHud: React.FC<Props> = ({
   onFlipBoard,
   onRequestHint,
   onResign,
+  onOfferDraw,
   onNewGame,
   onOpenSetup,
   onOpenRules,
@@ -166,6 +177,7 @@ export const Studio3DHud: React.FC<Props> = ({
   onNavigatePly,
   capturedByWhite = [],
   capturedByBlack = [],
+  evalCp = 20,
 }) => {
   const abilityId = inspectedPiece?.abilityId;
   const ability = abilityId ? ABILITIES[abilityId] : null;
@@ -192,168 +204,193 @@ export const Studio3DHud: React.FC<Props> = ({
   }, [moves]);
 
   const activePly = viewPlyIndex ?? totalPlies;
+  const evalPawns = (evalCp / 100).toFixed(1);
+  const evalLabel = evalCp >= 0 ? `+${evalPawns}` : evalPawns;
+  const whitePct = Math.max(8, Math.min(92, 50 + (evalCp / 600) * 42));
+
+  const cycleCameraPreset = () => {
+    const next = ((cameraPreset % 5) + 1) as CameraPresetId;
+    onChangeCameraPreset(next);
+  };
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex">
-      {/* Left/Center Zone: 100% Clear 3D Board + Discrete Top-Left View/Camera Pill */}
-      <div className="relative flex-1 p-3 sm:p-4">
-        {/* Discrete Top-Left View & Camera Pill */}
-        <div className="pointer-events-auto inline-flex flex-wrap items-center gap-1 rounded-xl border border-white/[0.08] bg-[#121417]/88 px-2 py-1 backdrop-blur-md shadow-lg">
-          <button
-            onClick={() => onChangeViewMode('3d')}
-            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition cursor-pointer ${
-              viewMode === '3d'
-                ? 'bg-[#81b64c] text-[#111b0d]'
-                : 'text-slate-300 hover:bg-white/10'
-            }`}
-          >
-            <Box className="h-3.5 w-3.5" /> 3D Estudio
-          </button>
-          <button
-            onClick={() => onChangeViewMode('free3d')}
-            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition cursor-pointer ${
-              viewMode === 'free3d'
-                ? 'bg-[#81b64c] text-[#111b0d]'
-                : 'text-slate-300 hover:bg-white/10'
-            }`}
-          >
-            <Compass className="h-3.5 w-3.5" /> Libre
-          </button>
-          <button
-            onClick={() => onChangeViewMode('2d')}
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold text-slate-300 hover:bg-white/10 transition cursor-pointer"
-          >
-            <Grid2X2 className="h-3.5 w-3.5" /> 2D Táctico
-          </button>
-
-          <div className="mx-1 h-4 w-px bg-white/10" />
-
-          <div className="flex items-center gap-0.5" title="Cámaras (1-5)">
-            {([1, 2, 3, 4, 5] as CameraPresetId[]).map((preset) => (
-              <button
-                key={preset}
-                onClick={() => onChangeCameraPreset(preset)}
-                className={`h-6 w-6 rounded-md font-mono text-[11px] font-bold tabular-nums transition cursor-pointer ${
-                  cameraPreset === preset
-                    ? 'bg-[#2B7FFF] text-white'
-                    : 'text-slate-400 hover:bg-white/10 hover:text-slate-200'
-                }`}
-              >
-                {preset}
-              </button>
-            ))}
+      {/* Left/Center Zone: Thin Eval Bar + 100% Clear 3D Board + Discrete Top-Left Pill */}
+      <div className="relative flex flex-1 p-3 sm:p-4">
+        {/* Thin Vertical Evaluation Bar on Left Edge */}
+        <div className="pointer-events-none mr-2.5 hidden h-[calc(100%-24px)] w-6 flex-col items-center justify-between self-center rounded-[2px] border border-[#2A2F3A] bg-[#121417]/92 py-1.5 sm:flex">
+          <div className="relative h-full w-2 overflow-hidden rounded-[1px] bg-[#1A1D23]">
+            <div
+              className="absolute bottom-0 left-0 right-0 bg-[#F4F1EA] transition-all duration-300"
+              style={{ height: `${whitePct}%` }}
+            />
           </div>
-
-          <button
-            onClick={onResetCamera}
-            title="Centrar Cámara"
-            className="rounded-lg p-1.5 text-slate-300 hover:bg-white/10 hover:text-white transition cursor-pointer"
-          >
-            <Compass className="h-3.5 w-3.5" />
-          </button>
-          <button
-            onClick={onToggleFullscreen}
-            title={isFullscreen ? 'Salir de Pantalla Completa' : 'Pantalla Completa'}
-            className="rounded-lg p-1.5 text-slate-300 hover:bg-white/10 hover:text-white transition cursor-pointer"
-          >
-            {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-          </button>
+          <span className="mt-1 font-mono text-[9px] font-medium tabular-nums text-[#F4F1EA]">
+            {evalLabel}
+          </span>
         </div>
 
-        {/* Minimal Center Alerts only when active */}
-        <div className="pointer-events-none absolute inset-x-0 top-14 flex flex-col items-center gap-2">
-          {showBossPhase2Banner && (
-            <div className="rounded-lg border border-rose-500/70 bg-[#121417]/92 px-4 py-1.5 text-center backdrop-blur-md shadow-xl">
-              <div className="inline-flex items-center gap-2 text-xs font-black uppercase tracking-widest text-rose-400">
-                <CheckReticleIcon className="h-4 w-4" /> FASE 2 ACTIVADA
+        <div className="relative flex-1">
+          {/* Discrete Top-Left View & Camera Pill */}
+          <div className="pointer-events-auto inline-flex flex-wrap items-center gap-1 rounded-[2px] border border-[#2A2F3A] bg-[#121417]/92 px-2 py-1 backdrop-blur-md">
+            <button
+              onClick={() => onChangeViewMode('3d')}
+              className={`inline-flex items-center gap-1 rounded-[2px] px-2 py-1 text-[11px] font-medium transition cursor-pointer ${
+                viewMode === '3d'
+                  ? 'bg-[#F4F1EA] text-[#121417]'
+                  : 'text-[#94A3B8] hover:bg-[#1A1D23] hover:text-[#F4F1EA]'
+              }`}
+            >
+              <Box className="h-3.5 w-3.5" /> 3D Estudio
+            </button>
+            <button
+              onClick={() => onChangeViewMode('free3d')}
+              className={`inline-flex items-center gap-1 rounded-[2px] px-2 py-1 text-[11px] font-medium transition cursor-pointer ${
+                viewMode === 'free3d'
+                  ? 'bg-[#F4F1EA] text-[#121417]'
+                  : 'text-[#94A3B8] hover:bg-[#1A1D23] hover:text-[#F4F1EA]'
+              }`}
+            >
+              <Compass className="h-3.5 w-3.5" /> Libre
+            </button>
+            <button
+              onClick={() => onChangeViewMode('2d')}
+              className="inline-flex items-center gap-1 rounded-[2px] px-2 py-1 text-[11px] font-medium text-[#94A3B8] hover:bg-[#1A1D23] hover:text-[#F4F1EA] transition cursor-pointer"
+            >
+              <Grid2X2 className="h-3.5 w-3.5" /> 2D Táctico
+            </button>
+
+            <div className="mx-1 h-4 w-px bg-[#2A2F3A]" />
+
+            <div className="flex items-center gap-0.5" title="Cámaras (1-5)">
+              {([1, 2, 3, 4, 5] as CameraPresetId[]).map((preset) => (
+                <button
+                  key={preset}
+                  onClick={() => onChangeCameraPreset(preset)}
+                  className={`h-6 w-6 rounded-[2px] font-mono text-[11px] tabular-nums transition cursor-pointer ${
+                    cameraPreset === preset
+                      ? 'bg-[#2B7FFF] text-white'
+                      : 'text-[#94A3B8] hover:bg-[#1A1D23] hover:text-[#F4F1EA]'
+                  }`}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+
+            <button
+              onClick={onResetCamera}
+              title="Centrar Cámara"
+              className="rounded-[2px] p-1.5 text-[#94A3B8] hover:bg-[#1A1D23] hover:text-[#F4F1EA] transition cursor-pointer"
+            >
+              <Compass className="h-3.5 w-3.5" />
+            </button>
+            <button
+              onClick={onToggleFullscreen}
+              title={isFullscreen ? 'Salir de Pantalla Completa' : 'Pantalla Completa'}
+              className="rounded-[2px] p-1.5 text-[#94A3B8] hover:bg-[#1A1D23] hover:text-[#F4F1EA] transition cursor-pointer"
+            >
+              {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+            </button>
+          </div>
+
+          {/* Minimal Center Alerts only when active */}
+          <div className="pointer-events-none absolute inset-x-0 top-14 flex flex-col items-center gap-2">
+            {showBossPhase2Banner && (
+              <div className="rounded-[2px] border border-[#9E2A2B] bg-[#121417]/95 px-4 py-1.5 text-center backdrop-blur-md">
+                <div className="inline-flex items-center gap-2 font-mono text-xs font-medium uppercase tracking-widest text-[#ef4444]">
+                  <CheckReticleIcon className="h-4 w-4" /> FASE 2 ACTIVADA
+                </div>
               </div>
-            </div>
-          )}
-          {isInCheck && (
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/70 bg-rose-950/85 px-3.5 py-1 text-[11px] font-black uppercase tracking-widest text-rose-200">
-              <CheckReticleIcon className="h-3.5 w-3.5" /> JAQUE
-            </div>
-          )}
-          {pendingBonusLabel && (
-            <div className="pointer-events-auto flex items-center gap-3 rounded-xl border border-[#C8963E]/60 bg-[#121417]/92 px-3.5 py-1.5 text-xs text-[#f3d18d] shadow-xl">
-              <span className="font-bold">{pendingBonusLabel}</span>
-              <button
-                onClick={onSkipBonusMove}
-                className="rounded-lg bg-[#C8963E] px-2.5 py-1 text-[11px] font-extrabold text-[#121417] cursor-pointer"
-              >
-                Terminar Turno
-              </button>
-            </div>
-          )}
+            )}
+            {isInCheck && (
+              <div className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#9E2A2B] bg-[#121417]/92 px-3.5 py-1 font-mono text-[11px] font-medium uppercase tracking-widest text-[#ef4444]">
+                <CheckReticleIcon className="h-3.5 w-3.5" /> JAQUE
+              </div>
+            )}
+            {pendingBonusLabel && (
+              <div className="pointer-events-auto flex items-center gap-3 rounded-[2px] border border-[#C8963E] bg-[#121417]/95 px-3.5 py-1.5 text-xs text-[#F4F1EA]">
+                <span className="font-medium">{pendingBonusLabel}</span>
+                <button
+                  onClick={onSkipBonusMove}
+                  className="rounded-[2px] bg-[#C8963E] px-2.5 py-1 text-[11px] font-medium text-[#121417] cursor-pointer"
+                >
+                  Terminar Turno
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Fixed Right Panel (400px Desktop — Chess.com Pro Layout) */}
-      <aside className="pointer-events-auto hidden h-full w-[400px] shrink-0 flex-col border-l border-white/[0.08] bg-[#121417] text-[#F2EFE9] lg:flex">
-        {/* 1. Top Opponent Card */}
-        <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] bg-[#1A1D23]/60 px-4 py-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[#121417] text-slate-300">
-              <Cpu className="h-4 w-4" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#F2EFE9]">
-                <span className="truncate">{opponentName}</span>
-                {isThinking && <span className="h-1.5 w-1.5 rounded-full bg-[#2B7FFF] animate-ping" />}
+      {/* Fixed Right Rail (360px Desktop — Figma Brand Manual A-C / v1.1) */}
+      <aside className="pointer-events-auto hidden h-full w-[360px] shrink-0 flex-col border-l border-[#2A2F3A] bg-[#121417] text-[#F4F1EA] lg:flex">
+        {/* 1. Top Rival Card (#1A1D23) */}
+        <div className="border-b border-[#2A2F3A] bg-[#1A1D23] px-4 py-3">
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[2px] border border-[#2A2F3A] bg-[#121417] text-[#94A3B8]">
+                <Cpu className="h-4 w-4" strokeWidth={1.75} />
               </div>
-              <div className="text-[11px] text-slate-400">
-                {opponentFaction !== 'classic' ? FACTIONS[opponentFaction].name : 'Clásico'} · {opponentSubtitle}
-              </div>
-              {capturedByBlack.length > 0 && (
-                <div className="mt-0.5 flex flex-wrap gap-0.5">
-                  {capturedByBlack.slice(0, 12).map((pt, idx) => (
-                    <FactionPieceSVG key={idx} type={pt} color="w" faction={playerFaction} className="h-3.5 w-3.5 opacity-80" />
-                  ))}
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-sm font-medium text-[#F4F1EA]">
+                  <span className="truncate">{opponentName}</span>
+                  {isThinking && <span className="h-1.5 w-1.5 rounded-full bg-[#2B7FFF] animate-ping" />}
                 </div>
-              )}
+                <div className="font-mono text-[11px] text-[#94A3B8]">
+                  {FACTION_TAG[opponentFaction]} · {opponentSubtitle}
+                </div>
+              </div>
+            </div>
+            <div
+              className={`rounded-[2px] border px-2.5 py-1 font-mono text-[22px] leading-[28px] tabular-nums ${
+                opponentActive
+                  ? 'border-[#F4F1EA] bg-[#121417] text-[#F4F1EA]'
+                  : 'border-[#2A2F3A] bg-[#121417] text-[#94A3B8]'
+              }`}
+            >
+              {formatClock(opponentClockMs)}
             </div>
           </div>
-          <div
-            className={`rounded-lg border px-3 py-1.5 font-mono text-sm font-black tabular-nums ${
-              opponentActive
-                ? 'border-white/25 bg-[#121417] text-white'
-                : 'border-white/[0.08] bg-[#121417]/60 text-slate-400'
-            }`}
-          >
-            {formatClock(opponentClockMs)}
-          </div>
+          {capturedByBlack.length > 0 && (
+            <div className="mt-2 flex flex-wrap items-center gap-1">
+              {capturedByBlack.slice(0, 12).map((pt, idx) => (
+                <FactionPieceSVG key={idx} type={pt} color="w" faction={playerFaction} className="h-3.5 w-3.5 opacity-80" />
+              ))}
+            </div>
+          )}
         </div>
 
         {/* 2. Scrollable 2-Column Algebraic Move History */}
-        <div className="flex min-h-0 flex-1 flex-col border-b border-white/[0.08]">
-          <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            <span>Historial de Jugadas</span>
+        <div className="flex min-h-0 flex-1 flex-col border-b border-[#2A2F3A]">
+          <div className="flex items-center justify-between border-b border-[#2A2F3A] px-4 py-2 font-mono text-[10px] uppercase tracking-wider text-[#94A3B8]">
+            <span>Historial Algebraico</span>
             {onNavigatePly && totalPlies > 0 && (
               <div className="flex items-center gap-1">
                 <button
                   onClick={() => onNavigatePly(0)}
-                  className="rounded p-1 hover:bg-white/10 text-slate-300 cursor-pointer"
+                  className="rounded-[2px] p-1 hover:bg-[#1A1D23] text-[#94A3B8] hover:text-[#F4F1EA] cursor-pointer"
                   title="Inicio"
                 >
                   <ChevronFirst className="h-3.5 w-3.5" />
                 </button>
                 <button
                   onClick={() => onNavigatePly(Math.max(0, activePly - 1))}
-                  className="rounded p-1 hover:bg-white/10 text-slate-300 cursor-pointer"
+                  className="rounded-[2px] p-1 hover:bg-[#1A1D23] text-[#94A3B8] hover:text-[#F4F1EA] cursor-pointer"
                   title="Anterior"
                 >
                   <ChevronLeft className="h-3.5 w-3.5" />
                 </button>
                 <button
                   onClick={() => onNavigatePly(activePly + 1 >= totalPlies ? null : activePly + 1)}
-                  className="rounded p-1 hover:bg-white/10 text-slate-300 cursor-pointer"
+                  className="rounded-[2px] p-1 hover:bg-[#1A1D23] text-[#94A3B8] hover:text-[#F4F1EA] cursor-pointer"
                   title="Siguiente"
                 >
                   <ChevronRight className="h-3.5 w-3.5" />
                 </button>
                 <button
                   onClick={() => onNavigatePly(null)}
-                  className="rounded p-1 hover:bg-white/10 text-slate-300 cursor-pointer"
+                  className="rounded-[2px] p-1 hover:bg-[#1A1D23] text-[#94A3B8] hover:text-[#F4F1EA] cursor-pointer"
                   title="Actual"
                 >
                   <ChevronLast className="h-3.5 w-3.5" />
@@ -364,7 +401,7 @@ export const Studio3DHud: React.FC<Props> = ({
 
           <div className="flex-1 overflow-y-auto px-2 py-1.5 font-mono text-xs tabular-nums">
             {movePairs.length === 0 ? (
-              <div className="px-2 py-6 text-center text-[11px] font-sans text-slate-500">
+              <div className="px-2 py-6 text-center font-sans text-[11px] text-[#94A3B8]">
                 Realiza tu primer movimiento para iniciar la partida.
               </div>
             ) : (
@@ -372,13 +409,13 @@ export const Studio3DHud: React.FC<Props> = ({
                 {movePairs.map((row) => (
                   <div
                     key={row.moveNumber}
-                    className="grid grid-cols-[36px_1fr_1fr] items-center rounded px-2 py-1 odd:bg-[#1A1D23]/45"
+                    className="grid grid-cols-[36px_1fr_1fr] items-center rounded-[2px] px-2 py-1 odd:bg-[#1A1D23]/60"
                   >
-                    <span className="text-[11px] text-slate-500">{row.moveNumber}.</span>
+                    <span className="text-[11px] text-[#94A3B8]">{row.moveNumber}.</span>
                     <button
                       onClick={() => onNavigatePly?.(row.wPly === totalPlies ? null : row.wPly)}
-                      className={`flex items-center gap-1 rounded px-1.5 py-0.5 text-left transition cursor-pointer ${
-                        activePly === row.wPly ? 'bg-[#2B7FFF]/25 text-white' : 'text-slate-200 hover:bg-white/5'
+                      className={`flex items-center gap-1 rounded-[2px] px-1.5 py-0.5 text-left transition cursor-pointer ${
+                        activePly === row.wPly ? 'bg-[#2B7FFF]/25 text-[#F4F1EA]' : 'text-[#F4F1EA] hover:bg-white/5'
                       }`}
                     >
                       <span>{row.white?.notation ?? ''}</span>
@@ -389,8 +426,8 @@ export const Studio3DHud: React.FC<Props> = ({
                     {row.black ? (
                       <button
                         onClick={() => onNavigatePly?.(row.bPly === totalPlies ? null : row.bPly)}
-                        className={`flex items-center gap-1 rounded px-1.5 py-0.5 text-left transition cursor-pointer ${
-                          activePly === row.bPly ? 'bg-[#2B7FFF]/25 text-white' : 'text-slate-300 hover:bg-white/5'
+                        className={`flex items-center gap-1 rounded-[2px] px-1.5 py-0.5 text-left transition cursor-pointer ${
+                          activePly === row.bPly ? 'bg-[#2B7FFF]/25 text-[#F4F1EA]' : 'text-[#94A3B8] hover:bg-white/5'
                         }`}
                       >
                         <span>{row.black.notation}</span>
@@ -409,10 +446,10 @@ export const Studio3DHud: React.FC<Props> = ({
         </div>
 
         {/* 3. Selected Unit & Ability Module */}
-        <div className="border-b border-white/[0.08] bg-[#1A1D23]/50 px-4 py-3">
+        <div className="border-b border-[#2A2F3A] bg-[#1A1D23]/70 px-4 py-3">
           {inspectedPiece && ability ? (
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[#121417]">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[2px] border border-[#2A2F3A] bg-[#121417]">
                 <FactionPieceSVG
                   type={inspectedPiece.type}
                   color={inspectedPiece.color}
@@ -422,23 +459,23 @@ export const Studio3DHud: React.FC<Props> = ({
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="truncate text-xs font-extrabold text-[#F2EFE9]">
+                  <span className="truncate text-xs font-medium text-[#F4F1EA]">
                     {PIECE_LABELS[inspectedPiece.type]} · {ability.name}
                   </span>
                   {inspectedPiece.cooldown > 0 && (
-                    <span className="rounded bg-[#121417] px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-slate-300">
+                    <span className="rounded-[2px] border border-[#2A2F3A] bg-[#121417] px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-[#94A3B8]">
                       CD {inspectedPiece.cooldown}
                     </span>
                   )}
                 </div>
-                <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-400">
+                <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[#94A3B8]">
                   {ability.description}
                 </p>
               </div>
               {isTargetingAbility ? (
                 <button
                   onClick={onCancelAbility}
-                  className="shrink-0 rounded-lg border border-white/15 bg-[#121417] px-2.5 py-1.5 text-[11px] font-bold text-slate-200 hover:bg-white/10 cursor-pointer"
+                  className="min-h-[36px] shrink-0 rounded-[2px] border border-[#2A2F3A] bg-[#121417] px-2.5 py-1 text-[11px] font-medium text-[#F4F1EA] hover:border-[#94A3B8] cursor-pointer"
                 >
                   Cancelar
                 </button>
@@ -446,7 +483,7 @@ export const Studio3DHud: React.FC<Props> = ({
                 canUseAbility && (
                   <button
                     onClick={onActivateAbility}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#2B7FFF] px-3 py-1.5 text-[11px] font-extrabold text-white hover:bg-[#3d8bff] cursor-pointer"
+                    className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-[2px] bg-[#C8963E] px-3 py-1 text-[11px] font-medium text-[#121417] hover:bg-[#d6a348] cursor-pointer"
                   >
                     <Zap className="h-3.5 w-3.5" /> Activar
                   </button>
@@ -454,138 +491,132 @@ export const Studio3DHud: React.FC<Props> = ({
               )}
             </div>
           ) : (
-            <div className="text-[11px] text-slate-400">
+            <div className="text-[11px] text-[#94A3B8]">
               Selecciona una pieza del tablero para inspeccionar su habilidad.
             </div>
           )}
         </div>
 
-        {/* 4. Monochrome Match Action Bar (No Garish Colors) */}
-        <div className="space-y-2 border-b border-white/[0.08] bg-[#121417] px-4 py-2.5">
-          {/* Arena Switcher */}
+        {/* 4. Monochrome 2x2 Grid Controls + Utilities (Figma Brand Manual) */}
+        <div className="space-y-2 border-b border-[#2A2F3A] bg-[#121417] p-3">
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              onClick={onResign}
+              disabled={isGameOver}
+              className="flex min-h-[44px] items-center justify-center gap-2 rounded-[2px] border border-[#2A2F3A] bg-[#121417] px-3 text-xs font-medium text-[#F4F1EA] transition hover:border-[#94A3B8] hover:bg-[#1A1D23] disabled:opacity-40 cursor-pointer"
+            >
+              <Flag className="h-4 w-4 text-[#94A3B8]" strokeWidth={1.75} /> Rendirse
+            </button>
+            <button
+              onClick={onOfferDraw ?? onNewGame}
+              disabled={isGameOver}
+              className="flex min-h-[44px] items-center justify-center gap-2 rounded-[2px] border border-[#2A2F3A] bg-[#121417] px-3 text-xs font-medium text-[#F4F1EA] transition hover:border-[#94A3B8] hover:bg-[#1A1D23] disabled:opacity-40 cursor-pointer"
+            >
+              <Handshake className="h-4 w-4 text-[#94A3B8]" strokeWidth={1.75} /> Tablas
+            </button>
+            <button
+              onClick={() => onChangeViewMode(viewMode === '2d' ? '3d' : '2d')}
+              className="flex min-h-[44px] items-center justify-center gap-2 rounded-[2px] border border-[#2A2F3A] bg-[#121417] px-3 text-xs font-medium text-[#F4F1EA] transition hover:border-[#94A3B8] hover:bg-[#1A1D23] cursor-pointer"
+            >
+              <Grid2X2 className="h-4 w-4 text-[#94A3B8]" strokeWidth={1.75} /> Vista 2D / 3D
+            </button>
+            <button
+              onClick={cycleCameraPreset}
+              className="flex min-h-[44px] items-center justify-center gap-2 rounded-[2px] border border-[#2A2F3A] bg-[#121417] px-3 text-xs font-medium text-[#F4F1EA] transition hover:border-[#94A3B8] hover:bg-[#1A1D23] cursor-pointer"
+            >
+              <Compass className="h-4 w-4 text-[#94A3B8]" strokeWidth={1.75} /> Cámara ({cameraPreset})
+            </button>
+          </div>
+
+          {/* Arena Switcher + Utility Icons */}
           <div className="flex items-center justify-between gap-1">
             {ARENA_OPTIONS.map((opt) => (
               <button
                 key={opt.id}
                 onClick={() => onChangeArenaEnv(opt.id)}
                 title={`Escenario: ${opt.label}`}
-                className={`flex flex-1 items-center justify-center gap-1 rounded-lg border py-1 text-[10px] font-bold transition cursor-pointer ${
+                className={`flex flex-1 items-center justify-center gap-1 rounded-[2px] border py-1 text-[10px] font-medium transition cursor-pointer ${
                   arenaEnv === opt.id
-                    ? 'border-white/25 bg-[#1A1D23] text-white'
-                    : 'border-transparent text-slate-400 hover:bg-white/5 hover:text-slate-200'
+                    ? 'border-[#94A3B8] bg-[#1A1D23] text-[#F4F1EA]'
+                    : 'border-transparent text-[#94A3B8] hover:bg-[#1A1D23] hover:text-[#F4F1EA]'
                 }`}
               >
                 {opt.icon}
-                <span className="hidden xl:inline">{opt.label}</span>
               </button>
             ))}
           </div>
 
-          {/* Monochrome Action Buttons */}
           <div className="flex items-center justify-between gap-1">
-            <button
-              onClick={onFlipBoard}
-              title="Voltear Tablero"
-              className="rounded-lg border border-white/[0.08] bg-[#1A1D23] p-2 text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
-            >
+            <button onClick={onFlipBoard} title="Voltear Tablero" className="rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] p-1.5 text-[#94A3B8] hover:text-[#F4F1EA] cursor-pointer">
               <ArrowUpDown className="h-3.5 w-3.5" />
             </button>
-            <button
-              onClick={onRequestHint}
-              disabled={isThinking || isGameOver || !isPlayerTurn}
-              title="Pista"
-              className="rounded-lg border border-white/[0.08] bg-[#1A1D23] p-2 text-slate-300 hover:bg-white/10 hover:text-white disabled:opacity-35 cursor-pointer"
-            >
+            <button onClick={onRequestHint} disabled={isThinking || isGameOver || !isPlayerTurn} title="Pista" className="rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] p-1.5 text-[#94A3B8] hover:text-[#F4F1EA] disabled:opacity-35 cursor-pointer">
               <Lightbulb className="h-3.5 w-3.5" />
             </button>
             {canAnalyze && onOpenAnalysis && (
-              <button
-                onClick={onOpenAnalysis}
-                title="Análisis"
-                className="rounded-lg border border-white/[0.08] bg-[#1A1D23] p-2 text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
-              >
+              <button onClick={onOpenAnalysis} title="Análisis" className="rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] p-1.5 text-[#94A3B8] hover:text-[#F4F1EA] cursor-pointer">
                 <LineChart className="h-3.5 w-3.5" />
               </button>
             )}
-            <button
-              onClick={onToggleMusic}
-              title={musicMuted ? 'Activar Música' : 'Silenciar Música'}
-              className="rounded-lg border border-white/[0.08] bg-[#1A1D23] p-2 text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
-            >
+            <button onClick={onToggleMusic} title={musicMuted ? 'Activar Música' : 'Silenciar Música'} className="rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] p-1.5 text-[#94A3B8] hover:text-[#F4F1EA] cursor-pointer">
               <Music className={`h-3.5 w-3.5 ${musicMuted ? 'opacity-40' : ''}`} />
             </button>
-            <button
-              onClick={onToggleSfx}
-              title={sfxMuted ? 'Activar SFX' : 'Silenciar SFX'}
-              className="rounded-lg border border-white/[0.08] bg-[#1A1D23] p-2 text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
-            >
+            <button onClick={onToggleSfx} title={sfxMuted ? 'Activar SFX' : 'Silenciar SFX'} className="rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] p-1.5 text-[#94A3B8] hover:text-[#F4F1EA] cursor-pointer">
               {sfxMuted ? <VolumeX className="h-3.5 w-3.5 opacity-40" /> : <Volume2 className="h-3.5 w-3.5" />}
             </button>
-            <button
-              onClick={onOpenRules}
-              title="Reglas"
-              className="rounded-lg border border-white/[0.08] bg-[#1A1D23] p-2 text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
-            >
+            <button onClick={onOpenRules} title="Reglas" className="rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] p-1.5 text-[#94A3B8] hover:text-[#F4F1EA] cursor-pointer">
               <BookOpen className="h-3.5 w-3.5" />
             </button>
-            <button
-              onClick={onOpenSettings}
-              title="Ajustes"
-              className="rounded-lg border border-white/[0.08] bg-[#1A1D23] p-2 text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
-            >
+            <button onClick={onOpenSettings} title="Ajustes" className="rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] p-1.5 text-[#94A3B8] hover:text-[#F4F1EA] cursor-pointer">
               <Settings className="h-3.5 w-3.5" />
             </button>
-            <button
-              onClick={onNewGame}
-              title="Nueva Partida"
-              className="rounded-lg border border-white/[0.08] bg-[#1A1D23] p-2 text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
-            >
+            <button onClick={onNewGame} title="Nueva Partida" className="rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] p-1.5 text-[#94A3B8] hover:text-[#F4F1EA] cursor-pointer">
               <RotateCcw className="h-3.5 w-3.5" />
             </button>
-            <button
-              onClick={onOpenSetup}
-              title="Facciones"
-              className="rounded-lg border border-white/[0.08] bg-[#1A1D23] px-2.5 py-1.5 text-[11px] font-bold text-slate-200 hover:bg-white/10 cursor-pointer"
-            >
+            <button onClick={onOpenSetup} title="Menú" className="rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] px-2.5 py-1 text-[11px] font-medium text-[#F4F1EA] hover:border-[#94A3B8] cursor-pointer">
               Menú
-            </button>
-            <button
-              onClick={onResign}
-              disabled={isGameOver}
-              title="Rendirse"
-              className="rounded-lg border border-white/[0.08] bg-[#1A1D23] p-2 text-slate-300 hover:bg-white/10 hover:text-white disabled:opacity-35 cursor-pointer"
-            >
-              <Flag className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
 
-        {/* 5. Bottom Player Card */}
-        <div className="flex items-center justify-between gap-3 bg-[#1A1D23]/60 px-4 py-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[#121417]">
-              <FactionPieceSVG type="k" color="w" faction={playerFaction} className="h-6 w-6" />
+        {/* 5. Bottom Active Player Card (Marfil Piedra #F4F1EA when active) */}
+        <div
+          className={`px-4 py-3 transition-colors ${
+            playerActive
+              ? 'bg-[#F4F1EA] text-[#121417]'
+              : 'bg-[#1A1D23] text-[#F4F1EA]'
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[2px] bg-[#121417] text-[#F4F1EA]">
+              <ACEmblemIcon className="h-6 w-6" />
             </div>
-            <div className="min-w-0">
-              <div className="truncate text-xs font-extrabold text-[#F2EFE9]">{playerName}</div>
-              <div className="text-[11px] text-slate-400">{playerSubtitle}</div>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-medium">{playerName}</div>
+              <div className={`font-mono text-[11px] ${playerActive ? 'text-[#4A5568]' : 'text-[#94A3B8]'}`}>
+                {FACTION_TAG[playerFaction]} · {playerSubtitle}
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <div className="font-mono text-[28px] leading-[36px] tabular-nums">
+              {formatClock(playerClockMs)}
+            </div>
+            <div className="flex items-center gap-1">
+              {capturedByWhite.slice(0, 6).map((pt, idx) => (
+                <FactionPieceSVG key={idx} type={pt} color="b" faction={opponentFaction} className="h-4 w-4 opacity-85" />
+              ))}
               {capturedByWhite.length > 0 && (
-                <div className="mt-0.5 flex flex-wrap gap-0.5">
-                  {capturedByWhite.slice(0, 12).map((pt, idx) => (
-                    <FactionPieceSVG key={idx} type={pt} color="b" faction={opponentFaction} className="h-3.5 w-3.5 opacity-80" />
-                  ))}
-                </div>
+                <span className={`font-mono text-xs tabular-nums ${playerActive ? 'text-[#4A5568]' : 'text-[#94A3B8]'}`}>
+                  ×{capturedByWhite.length}
+                </span>
               )}
             </div>
           </div>
-          <div
-            className={`rounded-lg px-3 py-1.5 font-mono text-sm font-black tabular-nums ${
-              playerActive
-                ? 'bg-[#F2EFE9] text-[#121417]'
-                : 'border border-white/[0.08] bg-[#121417]/60 text-slate-400'
-            }`}
-          >
-            {formatClock(playerClockMs)}
+
+          <div className={`mt-1 font-mono text-[11px] uppercase tracking-wider ${playerActive ? 'text-[#121417]' : 'text-[#94A3B8]'}`}>
+            {playerActive ? 'TU TURNO · BLANCAS' : 'ESPERANDO RIVAL · NEGRAS'}
           </div>
         </div>
       </aside>
