@@ -9,6 +9,8 @@ export interface CheckmateExecutionPlayerProps {
   defenderFaction?: FactionId;
   attackerColor?: Color;
   fullscreen?: boolean;
+  allowSkip?: boolean;
+  muted?: boolean;
   onComplete?: () => void;
   className?: string;
 }
@@ -30,6 +32,8 @@ export const CheckmateExecutionPlayer: React.FC<CheckmateExecutionPlayerProps> =
   defenderFaction = 'classic',
   attackerColor = 'w',
   fullscreen = false,
+  allowSkip = !fullscreen,
+  muted = false,
   onComplete,
   className = 'w-full aspect-video',
 }) => {
@@ -58,7 +62,7 @@ export const CheckmateExecutionPlayer: React.FC<CheckmateExecutionPlayerProps> =
   }, [faction, pieceType]);
 
   useEffect(() => {
-    if (!fullscreen && !onComplete) return;
+    if (!allowSkip || (!fullscreen && !onComplete)) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -67,7 +71,7 @@ export const CheckmateExecutionPlayer: React.FC<CheckmateExecutionPlayerProps> =
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [fullscreen, onComplete, triggerComplete]);
+  }, [allowSkip, fullscreen, onComplete, triggerComplete]);
 
   useEffect(() => {
     if (mp4Cache.has(videoUrl)) {
@@ -139,7 +143,7 @@ export const CheckmateExecutionPlayer: React.FC<CheckmateExecutionPlayerProps> =
           src={videoUrl}
           autoPlay
           playsInline
-          muted={false}
+          muted={muted}
           onCanPlay={() => setVideoReady(true)}
           onEnded={triggerComplete}
           onError={() => setHasMp4(false)}
@@ -171,7 +175,7 @@ export const CheckmateExecutionPlayer: React.FC<CheckmateExecutionPlayerProps> =
       </div>
 
       {/* Discreet Bottom-Right Skip Control */}
-      {(fullscreen || onComplete) && (
+      {allowSkip && (fullscreen || onComplete) && (
         <button
           type="button"
           data-testid="skip-checkmate-cinematic"

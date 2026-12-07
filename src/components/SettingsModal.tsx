@@ -17,7 +17,7 @@ export const SettingsModal: React.FC<Props> = ({ settings, onChange, onClose }) 
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md">
-      <div className="liquid-glass w-full max-w-lg rounded-2xl p-5 text-slate-200 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div role="dialog" aria-modal="true" aria-label="Ajustes del juego" className="liquid-glass w-full max-w-lg rounded-2xl p-5 text-slate-200 shadow-2xl max-h-[85dvh] tabular-nums overflow-y-auto">
         <div className="flex items-center justify-between border-b border-white/10 pb-3">
           <div className="flex items-center gap-2">
             <Settings className="h-5 w-5 text-sky-400" />
@@ -27,6 +27,7 @@ export const SettingsModal: React.FC<Props> = ({ settings, onChange, onClose }) 
           </div>
           <button
             onClick={onClose}
+              aria-label="Cerrar ajustes del juego"
             className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer"
           >
             <X className="h-5 w-5" />
@@ -106,6 +107,15 @@ export const SettingsModal: React.FC<Props> = ({ settings, onChange, onClose }) 
               />
             </div>
 
+            <label className="block text-xs text-slate-300">
+              Interfaz: {Math.round(settings.hudVolume * 100)}%
+              <input className="mt-1 w-full accent-[#81b64c]" type="range" min={0} max={1} step={0.05}
+                value={settings.hudVolume} onChange={(event) => update('hudVolume', Number(event.target.value))} />
+            </label>
+            <label className="flex items-center gap-2 text-xs text-slate-300">
+              <input type="checkbox" checked={settings.autoArena} onChange={(event) => update('autoArena', event.target.checked)} />
+              Rotación automática de arenas
+            </label>
             <div className="flex items-center justify-between gap-2 pt-1">
               <span className="text-xs text-slate-300">Pista Musical</span>
               <div className="flex gap-1.5">
@@ -113,7 +123,7 @@ export const SettingsModal: React.FC<Props> = ({ settings, onChange, onClose }) 
                   onClick={() => update('musicTrack', 'tactical')}
                   className={`rounded px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
                     settings.musicTrack === 'tactical'
-                      ? 'bg-[#81b64c] text-white'
+                      ? 'bg-[#81b64c] text-[#111b0d]'
                       : 'bg-[#232730] text-slate-400'
                   }`}
                 >
@@ -262,7 +272,7 @@ export const SettingsModal: React.FC<Props> = ({ settings, onChange, onClose }) 
                   onClick={() => update('animationSpeed', 'normal')}
                   className={`rounded px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
                     settings.animationSpeed === 'normal'
-                      ? 'bg-[#81b64c] text-white'
+                      ? 'bg-[#81b64c] text-[#111b0d]'
                       : 'bg-[#232730] text-slate-400'
                   }`}
                 >
@@ -272,7 +282,7 @@ export const SettingsModal: React.FC<Props> = ({ settings, onChange, onClose }) 
                   onClick={() => update('animationSpeed', 'fast')}
                   className={`rounded px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
                     settings.animationSpeed === 'fast'
-                      ? 'bg-[#81b64c] text-white'
+                      ? 'bg-[#81b64c] text-[#111b0d]'
                       : 'bg-[#232730] text-slate-400'
                   }`}
                 >
@@ -311,7 +321,7 @@ export const SettingsModal: React.FC<Props> = ({ settings, onChange, onClose }) 
         <div className="mt-5 flex justify-end">
           <button
             onClick={onClose}
-            className="rounded-lg bg-[#81b64c] px-5 py-2 text-xs font-extrabold uppercase tracking-wider text-white hover:bg-[#91c45b] cursor-pointer"
+            className="rounded-lg bg-[#81b64c] px-5 py-2 text-xs font-extrabold uppercase tracking-wider text-[#111b0d] hover:bg-[#91c45b] cursor-pointer"
           >
             Guardar y Continuar
           </button>

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { CheckCircle2, Flame, Lightbulb, Puzzle, X } from 'lucide-react';
 import {
   TACTICAL_PUZZLES,
+  createPuzzlePosition,
   loadPuzzleStats,
   loadSolvedPuzzleIds,
   markPuzzleSolved,
@@ -11,42 +12,20 @@ import {
   type TacticalPuzzle,
 } from '../engine/puzzles';
 import { FactionPieceSVG } from './pieces/FactionPieceSVG';
-import type { Coord, PieceType } from '../engine/types';
+import { executeMove, executeActiveAbility, getStrictLegalMoves, isKingInCheck } from '../engine/chessRules';
+import { coordsToSquare } from '../engine/fen';
+import type { Coord } from '../engine/types';
 
 interface Props {
   isOpen: boolean;
   onClose: () => void;
 }
 
-interface FenPiece {
-  type: PieceType;
-  color: 'w' | 'b';
-}
-
-function parseFenBoard(fen: string): (FenPiece | null)[][] {
-  const board: (FenPiece | null)[][] = Array.from({ length: 8 }, () => Array(8).fill(null));
-  const rows = fen.split(' ')[0].split('/');
-  for (let r = 0; r < 8; r++) {
-    let c = 0;
-    for (const ch of rows[r] ?? '') {
-      if (/\d/.test(ch)) {
-        c += Number(ch);
-      } else {
-        const color = ch === ch.toUpperCase() ? 'w' : 'b';
-        const type = ch.toLowerCase() as PieceType;
-        board[r][c] = { type, color };
-        c++;
-      }
-    }
-  }
-  return board;
-}
-
 const CATEGORY_TABS: ('Todas' | PuzzleCategory)[] = [
   'Todas',
   'Fundamentos de Facción',
   'Combinaciones de Habilidad',
-  'Sacrificios Mortales',
+  'Redes de Mate',
   'Finales de Gran Maestro',
 ];
 
@@ -69,7 +48,8 @@ export const PuzzleModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
   const puzzle: TacticalPuzzle =
     filteredPuzzles.find((p) => p.id === selectedId) ?? filteredPuzzles[0] ?? TACTICAL_PUZZLES[0];
-  const board = useMemo(() => parseFenBoard(puzzle.fen), [puzzle.fen]);
+  const position = useMemo(() => createPuzzlePosition(puzzle), [puzzle]);
+  const board = position.board;
 
   if (!isOpen) return null;
 
@@ -88,28 +68,35 @@ export const PuzzleModal: React.FC<Props> = ({ isOpen, onClose }) => {
       return;
     }
 
-    const isCorrect =
+    const to = { row: r, col: c };
+    const move = getStrictLegalMoves(position, fromSq).find((candidate) => candidate.to.row === r && candidate.to.col === c);
+    const result = puzzle.objective === 'ability' ? executeActiveAbility(position, fromSq, to)
+      : move ? executeMove(position, move) : position;
+    const matches =
       fromSq.row === puzzle.solutionFrom.row &&
       fromSq.col === puzzle.solutionFrom.col &&
       r === puzzle.solutionTo.row &&
       c === puzzle.solutionTo.col;
+    const isCorrect = result !== position && (puzzle.objective === 'mate'
+      ? result.status === 'checkmate'
+      : matches && !isKingInCheck(result, 'w'));
 
     if (isCorrect) {
       const updated = markPuzzleSolved(puzzle.id);
       setSolvedIds(updated);
-      setStats(recordPuzzleAttempt(true));
+      if (!solvedIds.includes(puzzle.id)) setStats(recordPuzzleAttempt(true));
       setStatusMsg({ text: '¡Correcto! Maniobra táctica completada.', ok: true });
       setFromSq(null);
     } else {
       setStats(recordPuzzleAttempt(false));
-      setStatusMsg({ text: 'No es la jugada exacta. Intenta otra variante.', ok: false });
+      setStatusMsg({ text: 'La acción no cumple el objetivo. Prueba otra jugada.', ok: false });
       setFromSq(null);
     }
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md">
-      <div className="liquid-glass flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl">
+      <div role="dialog" aria-modal="true" aria-label="Puzles tácticos" className="liquid-glass flex max-h-[85dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-5 py-3.5">
           <div className="flex items-center gap-2.5">
             <Puzzle className="h-5 w-5 text-amber-300" />
@@ -118,7 +105,7 @@ export const PuzzleModal: React.FC<Props> = ({ isOpen, onClose }) => {
                 60 Puzzles Tácticos de Facciones
               </h2>
               <p className="text-xs text-slate-400 font-mono tabular-nums">
-                Resueltos: {solvedIds.length} / {TACTICAL_PUZZLES.length} · ELO Táctico: {stats.rating}
+                Resueltos: {TACTICAL_PUZZLES.filter((entry) => solvedIds.includes(entry.id)).length} / {TACTICAL_PUZZLES.length} · ELO Táctico: {stats.rating}
               </p>
             </div>
           </div>
@@ -129,6 +116,7 @@ export const PuzzleModal: React.FC<Props> = ({ isOpen, onClose }) => {
             </div>
             <button
               onClick={onClose}
+              aria-label="Cerrar puzles tácticos"
               className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer"
             >
               <X className="h-5 w-5" />
@@ -215,6 +203,9 @@ export const PuzzleModal: React.FC<Props> = ({ isOpen, onClose }) => {
               </div>
             )}
 
+            <p className="w-full max-w-[360px] text-center text-sm font-semibold text-slate-100">
+              {puzzle.objective === 'ability' ? 'Resuelve con una habilidad activa' : 'Encuentra el mate en una jugada'}
+            </p>
             <div className="grid w-full max-w-[360px] aspect-square grid-cols-8 grid-rows-8 overflow-hidden rounded-lg border border-white/15 shadow-2xl">
               {board.map((row, r) =>
                 row.map((piece, c) => {
@@ -223,6 +214,7 @@ export const PuzzleModal: React.FC<Props> = ({ isOpen, onClose }) => {
                   return (
                     <button
                       key={`${r}-${c}`}
+                      aria-label={coordsToSquare({ row: r, col: c })}
                       onClick={() => handleSquareClick(r, c)}
                       className={`relative flex items-center justify-center transition cursor-pointer ${
                         isSelected

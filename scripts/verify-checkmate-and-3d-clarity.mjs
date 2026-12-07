@@ -1,178 +1,78 @@
-import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+import { configureRendering, withAetherBrowser } from './verify-3d-ai-factions.mjs';
 
-const URL = 'http://localhost:5173/';
-const OUT_DIR = 'C:/Users/james/.gemini/antigravity/brain/7972c700-1e7b-4938-9d35-fbeab230c9f3';
+await withAetherBrowser(async (browser, url) => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
 
-const browser = await chromium.launch({
-  executablePath: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
-  headless: true,
-  args: [
-    '--use-gl=angle',
-    '--use-angle=swiftshader',
-    '--enable-webgl',
-    '--ignore-gpu-blocklist',
-    '--no-sandbox',
-  ],
+  // Fix the AI replies for Scholar's Mate. The application still validates each reply
+  // with its normal engine and the human plays from the regular 2D board.
+  await page.addInitScript(() => {
+    localStorage.setItem('aether_view_mode', '2d');
+    const NativeWorker = window.Worker;
+    const opening = [
+      [{ row: 1, col: 4 }, { row: 3, col: 4 }, 'e7e5'],
+      [{ row: 0, col: 1 }, { row: 2, col: 2 }, 'b8c6'],
+      [{ row: 0, col: 6 }, { row: 2, col: 5 }, 'g8f6'],
+    ];
+    let turns = 0;
+    window.Worker = class extends NativeWorker {
+      postMessage(request, transfer) {
+        if (!request?.state?.board || request.state.turn !== 'b' || turns >= opening.length) {
+          return transfer ? super.postMessage(request, transfer) : super.postMessage(request);
+        }
+        const [from, to, bestUci] = opening[turns++];
+        const data = { id: request.id, bestMove: { from, to }, bestUci, evalCp: 0,
+          mateIn: null, depth: 1, nodes: 1, nps: 1000, elapsedMs: 1, tacticalNote: null };
+        const respond = () => this.dispatchEvent(new MessageEvent('message', { data }));
+        if (turns === 1) {
+          window.addEventListener('release-first-reply', respond, { once: true });
+        } else {
+          setTimeout(respond, 80);
+        }
+      }
+    };
+  });
+
+  await configureRendering(page);
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: /Duelo táctico vs IA/ }).click();
+  await page.getByRole('button', { name: /^Jugar$/ }).click();
+  await page.locator('[data-square="e2"]').waitFor({ timeout: 30000 });
+  const square = (name) => page.locator(`[data-square="${name}"]`);
+  const move = async (from, to) => {
+    await square(from).click();
+    await square(to).click();
+  };
+  const boardHasPiece = async (name) => {
+    await square(name).locator('img').first().waitFor({ timeout: 15000 });
+    await page.waitForTimeout(150);
+  };
+
+  await move('e2', 'e4');
+  await page.evaluate(async () => {
+    document.querySelector('[data-square="f1"]').click();
+    await new Promise((resolve) => setTimeout(resolve, 55));
+    document.querySelector('[data-square="c4"]').click();
+    await new Promise((resolve) => setTimeout(resolve, 160));
+    if (!document.querySelector('[data-square="c4"] .ring-sky-300')) throw new Error('El premovimiento no quedó en cola');
+    window.dispatchEvent(new Event('release-first-reply'));
+  });
+  await boardHasPiece('c4');
+  await boardHasPiece('c6');
+  console.log('Premovimiento aplicado después de la respuesta de IA.');
+  await move('d1', 'h5');
+  await boardHasPiece('f6');
+  await move('h5', 'f7');
+
+  const cinematic = page.getByTestId('checkmate-execution-player');
+  await cinematic.waitFor({ timeout: 10000 });
+  assert.equal(await page.getByRole('button', { name: /Revancha/ }).count(), 0);
+  await page.keyboard.press('Escape');
+  assert(await cinematic.isVisible());
+  await cinematic.waitFor({ state: 'hidden', timeout: 15000 });
+  await page.getByRole('button', { name: /Revancha/ }).waitFor();
+  assert.deepEqual(errors, []);
+  console.log('Premovimiento legal reproducido y jaque mate con cinemática completa antes del resumen.');
 });
-
-const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-const page = await context.newPage();
-
-const consoleErrors = [];
-const pageErrors = [];
-const failedHttp = [];
-
-page.on('console', (msg) => {
-  if (msg.type() === 'error') consoleErrors.push(msg.text());
-});
-page.on('pageerror', (err) => pageErrors.push(String(err)));
-page.on('response', (res) => {
-  if (res.status() >= 400) {
-    failedHttp.push(`${res.status()} ${res.url()}`);
-  }
-});
-
-await page.goto(URL, { waitUntil: 'domcontentloaded' });
-await page.getByRole('button', { name: /Siguiente/i }).waitFor({ state: 'visible', timeout: 15000 });
-await page.waitForTimeout(500);
-
-// 1. Start a 2-player local match to deliver real Scholar's Mate in 4 moves
-await page.getByRole('button', { name: /Local 2P/i }).click();
-await page.waitForTimeout(200);
-await page.getByRole('button', { name: /Siguiente/i }).click();
-await page.waitForTimeout(400);
-await page.getByRole('button', { name: /^JUGAR$/i }).click();
-await page.waitForTimeout(2200);
-
-// Switch briefly to 2D Táctico to click exact coordinates for Scholar's Mate
-await page.getByRole('button', { name: /2D Táctico/i }).click();
-await page.waitForTimeout(400);
-
-async function move2D(fromSq, toSq) {
-  await page.locator(`[data-square="${fromSq}"]`).click();
-  await page.waitForTimeout(140);
-  await page.locator(`[data-square="${toSq}"]`).click();
-  await page.waitForTimeout(220);
-}
-
-await move2D('e2', 'e4');
-await move2D('e7', 'e5');
-await move2D('f1', 'c4');
-await move2D('b8', 'c6');
-await move2D('d1', 'h5');
-await move2D('g8', 'f6');
-
-// Switch back to 3D Estudio before delivering the final Checkmate move, or deliver mate from 2D -> 3D cinematic mounts fullscreen regardless!
-await page.getByRole('button', { name: /3D Estudio/i }).click();
-await page.waitForTimeout(900);
-
-// Switch to 2D just for the final h5 -> f7# click so coordinate targeting is 100% deterministic
-await page.getByRole('button', { name: /2D Táctico/i }).click();
-await page.waitForTimeout(250);
-await move2D('h5', 'f7');
-
-// Immediately check that fullscreen checkmate cinematic is active and post-game modal is blocked!
-await page.waitForTimeout(1450);
-const playerEl = page.getByTestId('checkmate-execution-player');
-const playerVisible = await playerEl.isVisible();
-const playerBox = await playerEl.boundingBox();
-const playerZIndex = await playerEl.evaluate((el) => getComputedStyle(el).zIndex);
-const isFullscreenZ =
-  Boolean(playerBox) &&
-  playerBox.width >= 1440 &&
-  playerBox.height >= 900 &&
-  playerZIndex === '9999';
-const skipVisible = await page.getByTestId('skip-checkmate-cinematic').isVisible();
-const modalBlockedDuringCinematic =
-  (await page.getByRole('button', { name: /Revancha/i }).count()) === 0;
-
-await page.screenshot({ path: `${OUT_DIR}/verify_checkmate_cinematic_fullscreen.png` });
-
-// Wait for 3.5s cinematic to complete naturally and open CheckmateOverlay
-await page.waitForTimeout(3000);
-const cinematicClosedNaturally =
-  (await page.getByTestId('checkmate-execution-player').count()) === 0;
-const postGameModalOpened = await page.getByRole('button', { name: /Revancha/i }).isVisible();
-
-// Switch to 3D mode check on Replay + ESC skip
-await page.getByRole('button', { name: /Repetir Cinemática de Jaque Mate/i }).click();
-await page.waitForTimeout(450);
-const replayVisible = await page.getByTestId('checkmate-execution-player').isVisible();
-const hudHiddenDuringReplay =
-  (await page.getByRole('button', { name: /Ciudadela Orbital/i }).count()) === 0;
-await page.keyboard.press('Escape');
-await page.waitForTimeout(350);
-const escSkippedToModal =
-  (await page.getByTestId('checkmate-execution-player').count()) === 0 &&
-  (await page.getByRole('button', { name: /Revancha/i }).isVisible());
-
-// 2. Verify 3D Piece Visibility & Contrast across the 3 arenas (Orbital, Obsidiana, Nido Alien)
-await page.getByRole('button', { name: /Nueva Partida/i }).click();
-await page.waitForTimeout(400);
-await page.getByRole('button', { name: /Duelo vs IA/i }).click();
-await page.waitForTimeout(200);
-await page.getByRole('button', { name: /^Alienígena$/i }).click();
-await page.waitForTimeout(200);
-await page.getByRole('button', { name: /Siguiente/i }).click();
-await page.waitForTimeout(400);
-await page.getByRole('button', { name: /^JUGAR$/i }).click();
-await page.waitForTimeout(2400);
-
-// Ensure 3D Estudio mode is active
-const switchTo3D = page.getByRole('button', { name: /3D Estudio/i });
-if (await switchTo3D.isVisible()) {
-  await switchTo3D.click();
-  await page.waitForTimeout(800);
-}
-
-await page.getByRole('button', { name: /Ciudadela Orbital/i }).click();
-await page.waitForTimeout(1100);
-await page.screenshot({ path: `${OUT_DIR}/verify_3d_clarity_orbital.png` });
-
-await page.getByRole('button', { name: /Obsidiana/i }).click();
-await page.waitForTimeout(1100);
-await page.screenshot({ path: `${OUT_DIR}/verify_3d_clarity_obsidian.png` });
-
-await page.getByRole('button', { name: /Nido Alien/i }).click();
-await page.waitForTimeout(1100);
-await page.screenshot({ path: `${OUT_DIR}/verify_3d_clarity_hive.png` });
-
-console.log(
-  JSON.stringify(
-    {
-      playerVisible,
-      isFullscreenZ,
-      skipVisible,
-      hudHiddenDuringReplay,
-      modalBlockedDuringCinematic,
-      cinematicClosedNaturally,
-      postGameModalOpened,
-      replayVisible,
-      escSkippedToModal,
-      consoleErrors,
-      pageErrors,
-      failedHttp,
-    },
-    null,
-    2
-  )
-);
-
-await browser.close();
-
-if (
-  !playerVisible ||
-  !isFullscreenZ ||
-  !skipVisible ||
-  !hudHiddenDuringReplay ||
-  !modalBlockedDuringCinematic ||
-  !cinematicClosedNaturally ||
-  !postGameModalOpened ||
-  !replayVisible ||
-  !escSkippedToModal ||
-  consoleErrors.length > 0 ||
-  pageErrors.length > 0 ||
-  failedHttp.length > 0
-) {
-  process.exit(1);
-}

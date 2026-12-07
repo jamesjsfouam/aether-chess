@@ -3,6 +3,8 @@ import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Color, FactionId, PieceType } from '../../engine/types';
+import { addFactionRim } from './FactionShaders';
+import { disposeObjectResources, sharedGeometry } from './disposeResources';
 import { create3DPieceGroup } from './pieceGeometries';
 import { getFactionPbrMaps } from './ProceduralPbrTextures';
 
@@ -199,13 +201,17 @@ export function normalizeGlbScene(
   const root = sourceScene.clone(true);
   const bodyMat = createDualPbrMaterial(faction, color, overpowered);
 
+  const blackRim = { classic: '#94a3b8', future: '#38bdf8', medieval: '#f59e0b', alien: '#a855f7' };
+  if (color === 'b') addFactionRim(bodyMat, blackRim[faction]);
+
   root.traverse((obj) => {
     if ((obj as THREE.Mesh).isMesh) {
       const m = obj as THREE.Mesh;
       m.castShadow = true;
       m.receiveShadow = true;
       if (m.geometry) {
-        m.geometry.computeVertexNormals();
+        sharedGeometry.add(m.geometry);
+        if (!m.geometry.hasAttribute('normal')) m.geometry.computeVertexNormals();
       }
       if (faction === 'classic') {
         m.material = bodyMat;
@@ -225,10 +231,12 @@ export function normalizeGlbScene(
           existing.color.g > 0.4;
 
         if (isEmissiveDetail && existing) {
-          existing.toneMapped = false;
-          existing.emissiveIntensity = Math.max(existing.emissiveIntensity ?? 1.8, 2.2);
-        } else if (!isGoldTrim) {
-          m.material = bodyMat;
+          const detail = existing.clone();
+          detail.toneMapped = true;
+          detail.emissiveIntensity = Math.min(1.25, Math.max(existing.emissiveIntensity, 0.9));
+          m.material = detail;
+        } else {
+          m.material = isGoldTrim ? existing.clone() : bodyMat;
         }
       }
     }
@@ -253,14 +261,13 @@ export function normalizeGlbScene(
   wrapper.add(root);
 
   // Crisp diegetic pedestal ring at y = 0.02 for instant (<0.2s) White vs. Black readability
-  const blackRingColor = faction === 'medieval' ? '#f59e0b' : '#ef4444';
-  const collarColor = color === 'w' ? '#f8fafc' : blackRingColor;
+  const collarColor = color === 'w' ? '#f8fafc' : '#16202e';
   const collar = new THREE.Mesh(
     new THREE.TorusGeometry(0.32, 0.022, 12, 36),
     new THREE.MeshStandardMaterial({
       color: collarColor,
-      emissive: collarColor,
-      emissiveIntensity: color === 'w' ? 0.55 : 0.85,
+      emissive: color === 'w' ? '#dbeafe' : blackRim[faction],
+      emissiveIntensity: color === 'w' ? 0.42 : 0.25,
       roughness: 0.22,
       metalness: color === 'w' ? 0.2 : 0.3,
     })
@@ -318,13 +325,21 @@ export function createDynamic3DPieceGroup(
 
   const url = getModelGlbUrl(faction, type);
   void fetchValidatedGlbScene(url).then((scene) => {
-    if (!scene) return;
+    if (!scene || container.userData.disposed) return;
     const normalized = normalizeGlbScene(scene, faction, type, color, overpowered);
     container.remove(procedural);
+    disposeObjectResources(procedural);
     container.add(normalized);
   });
 
   return container;
+}
+
+export function disposeDynamicPieceGroup(group: THREE.Group) {
+  if (group.userData.disposed) return;
+  group.userData.disposed = true;
+  group.removeFromParent();
+  disposeObjectResources(group);
 }
 
 class GlbBoundary extends Component<
@@ -353,6 +368,7 @@ const GlbModelInner: React.FC<{
     () => normalizeGlbScene(gltf.scene, faction, pieceType, color, overpowered),
     [gltf.scene, faction, pieceType, color, overpowered]
   );
+  useEffect(() => () => disposeObjectResources(normalized), [normalized]);
   return <primitive object={normalized} />;
 };
 

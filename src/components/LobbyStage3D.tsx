@@ -1,7 +1,8 @@
-import React, { Component, useEffect, useMemo, useRef } from 'react';
+import React, { Component, useEffect, useLayoutEffect, useRef } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { Environment, Float, Sparkles } from '@react-three/drei';
 import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing';
+import { useReducedMotion } from 'framer-motion';
 import gsap from 'gsap';
 import * as THREE from 'three';
 import type { FactionId } from '../engine/types';
@@ -79,8 +80,8 @@ const KingPedestal: React.FC<{
   );
 };
 
-const MonumentalBoard: React.FC<{ faction: Exclude<FactionId, 'classic'> }> = ({
-  faction,
+const MonumentalBoard: React.FC<{ faction: Exclude<FactionId, 'classic'>; effects: boolean }> = ({
+  faction, effects,
 }) => {
   const boardRef = useRef<THREE.Group | null>(null);
   const keyLightRef = useRef<THREE.PointLight | null>(null);
@@ -115,14 +116,21 @@ const MonumentalBoard: React.FC<{ faction: Exclude<FactionId, 'classic'> }> = ({
     }
   });
 
-  const squares = useMemo(() => {
-    const items: { x: number; z: number; dark: boolean }[] = [];
-    for (let r = 0; r < 8; r++) {
-      for (let c = 0; c < 8; c++) {
-        items.push({ x: c - 3.5, z: r - 3.5, dark: (r + c) % 2 === 1 });
-      }
+  const tilesRef = useRef<THREE.InstancedMesh | null>(null);
+  useLayoutEffect(() => {
+    const tiles = tilesRef.current;
+    if (!tiles) return;
+    const transform = new THREE.Matrix4();
+    const light = new THREE.Color('#2b3342');
+    const dark = new THREE.Color('#18202c');
+    for (let i = 0; i < 64; i++) {
+      const row = Math.floor(i / 8);
+      const col = i % 8;
+      tiles.setMatrixAt(i, transform.makeTranslation(col - 3.5, 0, row - 3.5));
+      tiles.setColorAt(i, (row + col) % 2 ? dark : light);
     }
-    return items;
+    tiles.instanceMatrix.needsUpdate = true;
+    if (tiles.instanceColor) tiles.instanceColor.needsUpdate = true;
   }, []);
 
   return (
@@ -149,16 +157,10 @@ const MonumentalBoard: React.FC<{ faction: Exclude<FactionId, 'classic'> }> = ({
           <meshStandardMaterial color="#0b0e14" metalness={0.65} roughness={0.35} />
         </mesh>
 
-        {squares.map((sq, idx) => (
-          <mesh key={idx} position={[sq.x, 0, sq.z]} receiveShadow>
-            <boxGeometry args={[0.98, 0.08, 0.98]} />
-            <meshStandardMaterial
-              color={sq.dark ? '#18202c' : '#2b3342'}
-              metalness={0.35}
-              roughness={0.42}
-            />
-          </mesh>
-        ))}
+        <instancedMesh ref={tilesRef} args={[undefined, undefined, 64]} receiveShadow>
+          <boxGeometry args={[0.98, 0.08, 0.98]} />
+          <meshStandardMaterial metalness={0.35} roughness={0.42} />
+        </instancedMesh>
 
         {/* Three Faction Kings illuminated in studio lighting */}
         <KingPedestal
@@ -178,17 +180,17 @@ const MonumentalBoard: React.FC<{ faction: Exclude<FactionId, 'classic'> }> = ({
         />
       </group>
 
-      <Sparkles
+      {effects && <Sparkles
         count={65}
         scale={[12, 6, 8]}
         size={2.2}
         speed={0.35}
         opacity={0.55}
         color={FACTION_SPARK_COLORS[faction]}
-      />
+      />}
 
       <Environment files="/assets/hdri/studio_small_08_1k.hdr" environmentIntensity={0.85} />
-      <EffectComposer>
+      {effects && <EffectComposer>
         <Bloom
           intensity={0.55}
           luminanceThreshold={1.05}
@@ -196,12 +198,13 @@ const MonumentalBoard: React.FC<{ faction: Exclude<FactionId, 'classic'> }> = ({
           mipmapBlur
         />
         <Vignette eskil={false} offset={0.25} darkness={0.62} />
-      </EffectComposer>
+      </EffectComposer>}
     </>
   );
 };
 
 export const LobbyStage3D: React.FC<LobbyStage3DProps> = ({ faction }) => {
+  const reducedMotion = useReducedMotion();
   return (
     <div
       aria-hidden="true"
@@ -210,10 +213,11 @@ export const LobbyStage3D: React.FC<LobbyStage3DProps> = ({ faction }) => {
       <WebGLBoundary>
         <Canvas
           dpr={[1, 1.5]}
+          frameloop={reducedMotion ? 'demand' : 'always'}
           camera={{ position: [0, 1.8, 7.2], fov: 42 }}
           gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
         >
-          <MonumentalBoard faction={faction} />
+          <MonumentalBoard faction={faction} effects={!reducedMotion} />
         </Canvas>
       </WebGLBoundary>
     </div>

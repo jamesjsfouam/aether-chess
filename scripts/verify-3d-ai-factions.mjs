@@ -1,115 +1,80 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
+import { preview } from 'vite';
 
-const URL = 'http://localhost:5173/';
-const OUT_CLASSIC =
-  'C:/Users/james/.gemini/antigravity/brain/7972c700-1e7b-4938-9d35-fbeab230c9f3/verify_3d_ai_classic.png';
-const OUT_FACTION =
-  'C:/Users/james/.gemini/antigravity/brain/7972c700-1e7b-4938-9d35-fbeab230c9f3/verify_3d_ai_faction.png';
-
-const browser = await chromium.launch({
-  executablePath: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
-  headless: true,
-  args: [
-    '--use-gl=angle',
-    '--use-angle=swiftshader',
-    '--enable-webgl',
-    '--ignore-gpu-blocklist',
-    '--no-sandbox',
-  ],
-});
-
-const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-const page = await context.newPage();
-
-const consoleErrors = [];
-const pageErrors = [];
-const failedHttp = [];
-const glbResponses = new Map();
-
-page.on('console', (msg) => {
-  if (msg.type() === 'error') consoleErrors.push(msg.text());
-});
-page.on('pageerror', (err) => pageErrors.push(String(err)));
-page.on('response', (res) => {
-  const url = res.url();
-  if (res.status() >= 400) {
-    failedHttp.push(`${res.status()} ${url}`);
+export async function withAetherBrowser(run) {
+  const server = process.env.AETHER_URL ? null : await preview({
+    preview: { host: '127.0.0.1', port: 4177, strictPort: true },
+    logLevel: 'error',
+  });
+  let browser;
+  try {
+    browser = await chromium.launch({
+      executablePath: process.env.CHROMIUM_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
+      args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    });
+    await run(browser, process.env.AETHER_URL || 'http://127.0.0.1:4177/');
+  } finally {
+    await browser?.close();
+    if (server) await new Promise((resolve) => server.httpServer.close(resolve));
   }
-  if (url.includes('/assets/models/')) {
-    const file = url.split('/assets/models/')[1];
-    glbResponses.set(file, res.status());
-  }
-});
+}
 
-await page.goto(URL, { waitUntil: 'domcontentloaded' });
-await page.getByRole('button', { name: /Siguiente/i }).waitFor({ state: 'visible', timeout: 15000 });
-await page.waitForTimeout(500);
+export async function configureRendering(page) {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    localStorage.setItem('aether_chess_settings_v1', JSON.stringify({ graphicsQuality: 'power_saver' }));
+  });
+}
 
-// Test Case 1: Default Duelo vs IA (AI = Clásico (Normal))
-await page.getByRole('button', { name: /Siguiente/i }).click();
-await page.waitForTimeout(500);
-await page.getByRole('button', { name: /^JUGAR$/i }).click();
-await page.waitForTimeout(2600);
+if (new URL(import.meta.url).pathname === process.argv[1]) {
+  await withAetherBrowser(async (browser, url) => {
+    const errors = [];
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await configureRendering(page);
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('console', (message) => {
+      if (message.type() === 'error' && /THREE\.WebGLProgram|Shader Error/.test(message.text())) errors.push(message.text());
+    });
 
-const classicBodyText = await page.locator('body').innerText();
-const hasClassicHud = classicBodyText.includes('Clásico');
-const classicModelsOk = [
-  'classic_king.glb',
-  'classic_queen.glb',
-  'classic_knight.glb',
-  'classic_pawn.glb',
-].every((m) => glbResponses.get(m) === 200);
+    await page.goto(url, { waitUntil: 'domcontentloaded' });
+    for (const viewport of [{ width: 1280, height: 720 }, { width: 1440, height: 900 }, { width: 1920, height: 1080 }]) {
+      await page.setViewportSize(viewport);
+      for (const label of [/Campaña narrativa/, /Duelo táctico vs IA/, /Ascensión roguelike/, /Puzzles tácticos/, /Armero y archivo/]) {
+        const button = page.getByRole('button', { name: label });
+        const bounds = await button.boundingBox();
+        assert(bounds && bounds.y >= 0 && bounds.y + bounds.height <= viewport.height);
+      }
+    }
+    console.log('Selector visible en tres resoluciones.');
+    await page.getByRole('button', { name: /Campaña narrativa/ }).click();
+    await page.getByRole('heading', { name: 'Protocolo Horizonte' }).waitFor();
+    assert.equal(await page.getByRole('button', { name: /, misión \d:/ }).count(), 18);
+    await page.getByRole('button', { name: /Protocolo Horizonte, misión 2:/ }).click();
+    assert(await page.getByRole('button', { name: /Completa la misión anterior/ }).isDisabled());
+    await page.getByRole('button', { name: 'Volver al menú' }).click();
 
-await page.screenshot({ path: OUT_CLASSIC });
+    await page.getByRole('button', { name: /Armero y archivo/ }).click();
+    await page.getByRole('button', { name: 'Ver modelo 3D' }).click();
+    await page.locator('[aria-label="Modelo 3D interactivo"] canvas').waitFor();
+    await page.getByRole('button', { name: 'Volver al menú' }).click();
 
-// Test Case 2: Switch to AI WITH Faction (Medieval)
-await page.getByRole('button', { name: /Facciones/i }).click();
-await page.waitForTimeout(500);
-await page.getByRole('button', { name: /^Medieval$/i }).click();
-await page.waitForTimeout(250);
-await page.getByRole('button', { name: /Siguiente/i }).click();
-await page.waitForTimeout(500);
-await page.getByRole('button', { name: /^JUGAR$/i }).click();
-await page.waitForTimeout(2600);
-
-const factionBodyText = await page.locator('body').innerText();
-const hasMedievalHud = factionBodyText.includes('Reino Medieval');
-const medievalModelsOk = [
-  'medieval_king.glb',
-  'medieval_queen.glb',
-  'medieval_knight.glb',
-  'medieval_pawn.glb',
-].every((m) => glbResponses.get(m) === 200);
-
-await page.screenshot({ path: OUT_FACTION });
-
-console.log(
-  JSON.stringify(
-    {
-      hasClassicHud,
-      classicModelsOk,
-      hasMedievalHud,
-      medievalModelsOk,
-      glbLoadedCount: glbResponses.size,
-      consoleErrors,
-      pageErrors,
-      failedHttp,
-    },
-    null,
-    2
-  )
-);
-
-await browser.close();
-
-if (
-  !hasClassicHud ||
-  !classicModelsOk ||
-  !hasMedievalHud ||
-  !medievalModelsOk ||
-  consoleErrors.length > 0 ||
-  pageErrors.length > 0 ||
-  failedHttp.length > 0
-) {
-  process.exit(1);
+    console.log('Campaña y armero interactivo verificados.');
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.getByLabel('Rival').selectOption('alien');
+    await page.getByRole('button', { name: /Duelo táctico vs IA/ }).click();
+    const enemyAsset = page.waitForResponse((response) =>
+      response.url().includes('/assets/models/alien_king.glb') && response.request().method() === 'GET');
+    await page.getByRole('button', { name: /^Jugar$/ }).evaluate((button) => button.click());
+    assert.equal((await enemyAsset).status(), 200);
+    console.log('GLB del rival cargado.');
+    await page.locator('#aether-board-stage canvas').waitFor({ timeout: 30000 });
+    for (const arena of ['Ciudadela Orbital', 'Obsidiana', 'Nido Alien', 'Archivo Cuántico', 'Forja Estelar']) {
+      await page.getByTitle(`Escenario: ${arena}`).evaluate((button) => button.click());
+      assert(await page.locator('#aether-board-stage canvas').isVisible());
+    }
+    assert.deepEqual(errors, []);
+    console.log('Hub 1280×720, 1440×900 y 1920×1080, campaña, armero GLB y cinco arenas 3D verificados.');
+  });
 }

@@ -897,10 +897,11 @@ export const TIME_CONTROLS: Record<TimeControlId, TimeControlConfig> = {
     initialMs: 900_000,
     incrementMs: 10_000,
   },
+  classical_30_20: { id: 'classical_30_20', label: '30 | 20', category: 'Clásica', initialMs: 1_800_000, incrementMs: 20_000 },
   unlimited: {
     id: 'unlimited',
     label: 'Sin límite',
-    category: 'Rápidas',
+    category: 'Sin reloj',
     initialMs: null,
     incrementMs: 0,
   },

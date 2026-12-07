@@ -116,7 +116,7 @@ export function boardToFEN(state: GameState): string {
   return `${rows.join('/')} ${turn} ${castling} ${ep} ${half} ${full}`;
 }
 
-export function validateFideFEN(fen: string): { valid: boolean; reason?: string } {
+export function validateFideFEN(fen: string, allowBackRankPawns = false): { valid: boolean; reason?: string } {
   const parts = fen.trim().split(/\s+/);
   if (parts.length !== 6) {
     return { valid: false, reason: 'FEN inválido: debe tener 6 campos.' };
@@ -141,7 +141,7 @@ export function validateFideFEN(fen: string): { valid: boolean; reason?: string 
         const n = parseInt(ch, 10);
         for (let i = 0; i < n; i++) rowArr.push('');
       } else if ('pnbrqkPNBRQK'.includes(ch)) {
-        if ((r === 0 || r === 7) && (ch === 'p' || ch === 'P')) {
+        if (!allowBackRankPawns && (r === 0 || r === 7) && (ch === 'p' || ch === 'P')) {
           return { valid: false, reason: `FEN inválido: peón ilegal en fila ${8 - r}.` };
         }
         if (ch === 'K') whiteKings += 1;

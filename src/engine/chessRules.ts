@@ -1,3 +1,4 @@
+import { computeZobristHash } from './zobrist';
 import { getAbilityForPiece, getPieceDisplayName } from './factions';
 import { coordsToSquare, coordsToUci } from './fen';
 import type {
@@ -20,7 +21,20 @@ import type {
 } from './types';
 
 let idCounter = 1;
+let simulationDepth = 0;
+let simulationId = 0;
+
+function simulate<T>(apply: () => T): T {
+  if (simulationDepth === 0) simulationId = 0;
+  simulationDepth += 1;
+  try {
+    return apply();
+  } finally {
+    simulationDepth -= 1;
+  }
+}
 export function nextUid(prefix = 'id'): string {
+  if (simulationDepth) return `sim_${prefix}_${++simulationId}`;
   idCounter += 1;
   return `${prefix}_${idCounter}_${Math.random().toString(36).slice(2, 6)}`;
 }
@@ -128,6 +142,7 @@ function applyTacticalSiphonRelic(state: GameState): void {
 export interface CampaignInitOptions {
   floor: number;
   relics: RelicId[];
+  sanctuary?: boolean;
   overpoweredSlots?: Partial<Record<PieceType, boolean>>;
   blackFaction?: FactionId;
   isBossOverpowered?: boolean;
@@ -138,7 +153,8 @@ export function createInitialGameState(
   gameMode: GameMode = 'tactical',
   bossLevel: BossLevel = 'boss1',
   campaignOptions?: CampaignInitOptions,
-  opponentFaction: FactionId = 'classic'
+  opponentFaction: FactionId = 'classic',
+  unlockedRoles?: readonly PieceType[]
 ): GameState {
   const effectiveBossLevel: BossLevel = campaignOptions?.isBossOverpowered ? 'boss3' : bossLevel;
   const effectiveBlackFaction: FactionId = campaignOptions?.blackFaction ?? opponentFaction;
@@ -146,7 +162,7 @@ export function createInitialGameState(
   const whiteBackRank: PieceType[] = ['r', 'n', 'b', 'q', 'k', 'b', 'n', 'r'];
   const blackBackRank: PieceType[] =
     campaignOptions
-      ? campaignOptions.floor === 5
+      ? campaignOptions.isBossOverpowered
         ? ['r', 'n', 'q', 'q', 'k', 'q', 'n', 'r']
         : campaignOptions.floor === 4
         ? ['r', 'n', 'b', 'q', 'k', 'q', 'n', 'r']
@@ -171,6 +187,14 @@ export function createInitialGameState(
 
     const whitePawn = makePiece('w', 'p', deck, `w6_${c}`, gameMode);
     const whiteTop = makePiece('w', whiteBackRank[c], deck, `w7_${c}`, gameMode);
+    for (const piece of [whitePawn, whiteTop]) {
+      if (unlockedRoles && !unlockedRoles.includes(piece.type)) {
+        piece.faction = 'classic';
+        piece.abilityId = undefined;
+        piece.usesRemaining = undefined;
+        piece.shieldCharges = undefined;
+      }
+    }
     board[6][c] = whitePawn;
     board[7][c] = whiteTop;
   }
@@ -186,7 +210,7 @@ export function createInitialGameState(
           wp.usesRemaining = getInitialUses(opAbility);
           wp.shieldCharges = getInitialShields(opAbility);
         }
-        if (wp.type === 'p' && campaignOptions.relics.includes('vanguard_aegis')) {
+        if (wp.type === 'p' && (campaignOptions.sanctuary || campaignOptions.relics.includes('vanguard_aegis'))) {
           wp.shieldCharges = Math.max(wp.shieldCharges ?? 0, 1);
         }
       }
@@ -208,9 +232,9 @@ export function createInitialGameState(
     }
   }
 
-  return {
+  const initial: GameState = {
     gameMode,
-    bossLevel: gameMode === 'overpowered' ? bossLevel : undefined,
+    bossLevel: gameMode === 'overpowered' || campaignOptions?.isBossOverpowered ? effectiveBossLevel : undefined,
     bossPhase: 1,
     bossMovesCount: 0,
     board,
@@ -253,6 +277,8 @@ export function createInitialGameState(
     activeRelics: campaignOptions?.relics,
     overpoweredSlots: campaignOptions?.overpoweredSlots,
   };
+  initial.positionCounts[computeZobristHash(initial)] = 1;
+  return initial;
 }
 
 export function findKing(board: Board, color: Color): Coord | null {
@@ -292,6 +318,13 @@ function hasAdjacentAlliedPawn(board: Board, r: number, c: number, color: Color)
 }
 
 
+
+function isRangedEmitter(piece: Piece, diagonal: boolean): boolean {
+  return piece.cooldown === 0 && (piece.usesRemaining ?? 1) > 0 &&
+    (diagonal
+      ? piece.abilityId === 'solar_prism' || piece.abilityId === 'prism_refract'
+      : piece.abilityId === 'orbital_laser' || piece.abilityId === 'orbital_annihilator');
+}
 
 export function isSquareAttacked(
   board: Board,
@@ -366,7 +399,7 @@ export function isSquareAttacked(
       if (p) {
         if (
           p.color === byColor &&
-          (p.type === 'r' || p.type === 'q') &&
+          (p.type === 'r' || p.type === 'q' || isRangedEmitter(p, false)) &&
           !(p.frozenTurns && p.frozenTurns > 0)
         ) {
           return true;
@@ -396,6 +429,7 @@ export function isSquareAttacked(
           !(p.frozenTurns && p.frozenTurns > 0) &&
           (p.type === 'b' ||
             p.type === 'q' ||
+            isRangedEmitter(p, true) ||
             (p.type === 'n' && (p.shapeshiftActive || p.abilityId === 'acid_predator')))
         ) {
           return true;
@@ -486,7 +520,7 @@ export function getSquareAttackers(
       if (p) {
         if (
           p.color === byColor &&
-          (p.type === 'r' || p.type === 'q') &&
+          (p.type === 'r' || p.type === 'q' || isRangedEmitter(p, false)) &&
           !(p.frozenTurns && p.frozenTurns > 0)
         ) {
           attackers.push({ from: { row: r, col: c }, pieceType: p.type });
@@ -515,6 +549,7 @@ export function getSquareAttackers(
           !(p.frozenTurns && p.frozenTurns > 0) &&
           (p.type === 'b' ||
             p.type === 'q' ||
+            isRangedEmitter(p, true) ||
             (p.type === 'n' && (p.shapeshiftActive || p.abilityId === 'acid_predator')))
         ) {
           attackers.push({ from: { row: r, col: c }, pieceType: p.type });
@@ -530,17 +565,52 @@ export function getSquareAttackers(
 }
 
 export function getCheckingAttackers(
-  board: Board,
+  position: GameState | Board,
   kingColor: Color,
   hazards: BoardHazard[] = []
 ): Array<{ from: Coord; pieceType: PieceType; kingSquare: Coord }> {
+  const board = Array.isArray(position) ? position : position.board;
+  const walls = Array.isArray(position) ? hazards : position.hazards;
   const kingSquare = findKing(board, kingColor);
   if (!kingSquare) return [];
   const byColor: Color = kingColor === 'w' ? 'b' : 'w';
-  return getSquareAttackers(board, kingSquare.row, kingSquare.col, byColor, hazards).map((a) => ({
-    ...a,
-    kingSquare,
-  }));
+  const attackers = getSquareAttackers(board, kingSquare.row, kingSquare.col, byColor, walls);
+  if (!Array.isArray(position)) {
+    for (const laser of position.pendingLasers) {
+      const caster = board[laser.from.row][laser.from.col];
+      if (!caster || caster.id !== laser.casterId || caster.color !== byColor || (caster.frozenTurns ?? 0) > 0) continue;
+      const first = firstLaserImpact(position, laser);
+      if (first && first.row === kingSquare.row && first.col === kingSquare.col &&
+          !attackers.some(({ from }) => from.row === laser.from.row && from.col === laser.from.col)) {
+        attackers.push({ from: laser.from, pieceType: caster.type });
+      }
+    }
+  }
+  return attackers.map((attacker) => ({ ...attacker, kingSquare }));
+}
+
+function firstLaserImpact(state: GameState, laser: PendingLaser): Coord | undefined {
+  for (const square of laser.lineSquares) {
+    const { row, col } = square;
+    if (isBlockingHazardAt(state.hazards, row, col)) return square;
+    if (state.board[row][col]) return square;
+  }
+  return undefined;
+}
+
+export function getPinAttackers(state: GameState, square: Coord): Coord[] {
+  const piece = state.board[square.row][square.col];
+  if (!piece || piece.type === 'k') return [];
+  const king = findKing(state.board, piece.color);
+  if (!king) return [];
+  const { row, col } = square;
+  if (row !== king.row && col !== king.col && Math.abs(row - king.row) !== Math.abs(col - king.col)) return [];
+  const before = getCheckingAttackers(state, piece.color);
+  const next = cloneGameState(state);
+  next.board[row][col] = null;
+  return getCheckingAttackers(next, piece.color)
+    .filter(({ from }) => !before.some((a) => a.from.row === from.row && a.from.col === from.col))
+    .map(({ from }) => from);
 }
 
 export function getCheckmateEscapeBlocks(
@@ -673,7 +743,7 @@ export function getLowestAttackerValue(
       if (p) {
         if (
           p.color === byColor &&
-          (p.type === 'r' || p.type === 'q') &&
+          (p.type === 'r' || p.type === 'q' || isRangedEmitter(p, false)) &&
           !(p.frozenTurns && p.frozenTurns > 0)
         ) {
           minVal = Math.min(minVal, ATTACKER_VAL[p.type]);
@@ -702,6 +772,7 @@ export function getLowestAttackerValue(
           !(p.frozenTurns && p.frozenTurns > 0) &&
           (p.type === 'b' ||
             p.type === 'q' ||
+            isRangedEmitter(p, true) ||
             (p.type === 'n' && (p.shapeshiftActive || p.abilityId === 'acid_predator')))
         ) {
           minVal = Math.min(minVal, ATTACKER_VAL[p.type]);
@@ -717,13 +788,17 @@ export function getLowestAttackerValue(
 }
 
 export function isKingInCheck(
-  board: Board,
+  position: GameState | Board,
   color: Color,
   hazards: BoardHazard[] = []
 ): boolean {
+  const board = Array.isArray(position) ? position : position.board;
   const kingPos = findKing(board, color);
   if (!kingPos) return false;
-  return isSquareAttacked(board, kingPos.row, kingPos.col, color === 'w' ? 'b' : 'w', hazards);
+  const walls = Array.isArray(position) ? hazards : position.hazards;
+  if (isSquareAttacked(board, kingPos.row, kingPos.col, color === 'w' ? 'b' : 'w', walls)) return true;
+  return !Array.isArray(position) && position.pendingLasers.length > 0 &&
+    getCheckingAttackers(position, color).length > 0;
 }
 
 function canCaptureTarget(
@@ -859,12 +934,12 @@ function generatePseudoMovesForPiece(state: GameState, from: Coord): LegalMove[]
           moves.push({ from, to: { row: cr, col: cc } });
         }
       } else if (
-        enPassantTarget &&
+        !target && enPassantTarget &&
         enPassantTarget.row === cr &&
         enPassantTarget.col === cc
       ) {
         const epVictim = board[from.row][cc];
-        if (epVictim && canCaptureTarget(board, piece, epVictim, from.row, cc)) {
+        if (epVictim?.type === 'p' && canCaptureTarget(board, piece, epVictim, from.row, cc)) {
           moves.push({ from, to: { row: cr, col: cc }, isEnPassant: true });
         }
       } else if (
@@ -872,7 +947,7 @@ function generatePseudoMovesForPiece(state: GameState, from: Coord): LegalMove[]
         piece.color === 'w' &&
         piece.abilityId === 'xenomorph_pawn'
       ) {
-        // PeÃ³n Xenomorfo: puede avanzar en diagonal sin capturar
+        // Peón Xenomorfo: puede avanzar en diagonal sin capturar
         if (cr === promoRank) {
           for (const promo of ['q', 'r', 'b', 'n'] as PieceType[]) {
             moves.push({ from, to: { row: cr, col: cc }, promotion: promo });
@@ -883,7 +958,7 @@ function generatePseudoMovesForPiece(state: GameState, from: Coord): LegalMove[]
       }
     }
 
-    // Crono-PeÃ³n (CD 2): retroceder 1 casilla
+    // Crono-Peón (CD 2): retroceder 1 casilla
     if (piece.color === 'w' && piece.abilityId === 'chrono_step' && piece.cooldown === 0) {
       const backRow = from.row + 1;
       if (inBounds(backRow, from.col) && !board[backRow][from.col] && !isBlockingHazardAt(hazards, backRow, from.col)) {
@@ -891,7 +966,7 @@ function generatePseudoMovesForPiece(state: GameState, from: Coord): LegalMove[]
       }
     }
 
-    // Crono-PeÃ³n CuÃ¡ntico (OP): 1 casilla en cualquier direcciÃ³n ortogonal
+    // Crono-Peón Cuántico (OP): 1 casilla en cualquier dirección ortogonal
     if (piece.color === 'w' && piece.abilityId === 'quantum_pawn') {
       for (const [dr, dc] of [
         [1, 0],
@@ -1006,7 +1081,7 @@ function generatePseudoMovesForPiece(state: GameState, from: Coord): LegalMove[]
       }
     }
 
-    // Alfil Prisma: RefracciÃ³n (rebota 1 vez en col 0 o col 7)
+    // Alfil Prisma: Refracción (rebota 1 vez en col 0 o col 7)
     if (piece.type === 'b' && piece.refractActive) {
       for (const [dr, dc] of [
         [-1, -1],
@@ -1017,17 +1092,17 @@ function generatePseudoMovesForPiece(state: GameState, from: Coord): LegalMove[]
         let r = from.row + dr;
         let c = from.col + dc;
         let curDc = dc;
-        let bounced = false;
+        let refractPivot: Coord | undefined;
         let passedAlly = false;
         while (inBounds(r, c)) {
           if (isBlockingHazardAt(hazards, r, c)) break;
           const target = board[r][c];
-          if (bounced) {
+          if (refractPivot) {
             if (!target) {
-              moves.push({ from, to: { row: r, col: c }, isRefract: true });
+              moves.push({ from, to: { row: r, col: c }, isRefract: true, refractPivot });
             } else {
               if (canCaptureTarget(board, piece, target, r, c)) {
-                moves.push({ from, to: { row: r, col: c }, isRefract: true });
+                moves.push({ from, to: { row: r, col: c }, isRefract: true, refractPivot });
               }
               break;
             }
@@ -1038,8 +1113,8 @@ function generatePseudoMovesForPiece(state: GameState, from: Coord): LegalMove[]
               break;
             }
           }
-          if (!bounced && (c === 0 || c === 7)) {
-            bounced = true;
+          if (!refractPivot && (c === 0 || c === 7)) {
+            refractPivot = { row: r, col: c };
             curDc = -curDc;
           }
           r += dr;
@@ -1066,9 +1141,8 @@ function generatePseudoMovesForPiece(state: GameState, from: Coord): LegalMove[]
       }
     }
 
-    if (!piece.hasMoved && !isKingInCheck(board, piece.color, hazards)) {
+    if (!piece.hasMoved && !isKingInCheck(state, piece.color)) {
       const rank = piece.color === 'w' ? 7 : 0;
-      const opp: Color = piece.color === 'w' ? 'b' : 'w';
       if (from.row === rank && from.col === 4) {
         const rookK = board[rank][7];
         if (
@@ -1076,12 +1150,11 @@ function generatePseudoMovesForPiece(state: GameState, from: Coord): LegalMove[]
           rookK.color === piece.color &&
           rookK.type === 'r' &&
           !rookK.hasMoved &&
+          !(rookK.frozenTurns ?? 0) &&
           !board[rank][5] &&
           !board[rank][6] &&
           !isBlockingHazardAt(hazards, rank, 5) &&
-          !isBlockingHazardAt(hazards, rank, 6) &&
-          !isSquareAttacked(board, rank, 5, opp, hazards) &&
-          !isSquareAttacked(board, rank, 6, opp, hazards)
+          !isBlockingHazardAt(hazards, rank, 6)
         ) {
           moves.push({ from, to: { row: rank, col: 6 }, isCastle: 'K' });
         }
@@ -1091,13 +1164,12 @@ function generatePseudoMovesForPiece(state: GameState, from: Coord): LegalMove[]
           rookQ.color === piece.color &&
           rookQ.type === 'r' &&
           !rookQ.hasMoved &&
+          !(rookQ.frozenTurns ?? 0) &&
           !board[rank][3] &&
           !board[rank][2] &&
           !board[rank][1] &&
           !isBlockingHazardAt(hazards, rank, 3) &&
-          !isBlockingHazardAt(hazards, rank, 2) &&
-          !isSquareAttacked(board, rank, 3, opp, hazards) &&
-          !isSquareAttacked(board, rank, 2, opp, hazards)
+          !isBlockingHazardAt(hazards, rank, 2)
         ) {
           moves.push({ from, to: { row: rank, col: 2 }, isCastle: 'Q' });
         }
@@ -1108,10 +1180,9 @@ function generatePseudoMovesForPiece(state: GameState, from: Coord): LegalMove[]
   return moves;
 }
 
-export function applyRawBoardMove(board: Board, move: LegalMove): Board {
-  const next = cloneBoard(board);
+function applyBoardMove(next: Board, move: LegalMove): void {
   const piece = next[move.from.row][move.from.col];
-  if (!piece) return next;
+  if (!piece) return;
 
   next[move.from.row][move.from.col] = null;
 
@@ -1137,36 +1208,55 @@ export function applyRawBoardMove(board: Board, move: LegalMove): Board {
     hasMoved: true,
     stationaryTurns: 0,
   };
+}
+
+export function applyRawBoardMove(board: Board, move: LegalMove): Board {
+  const next = cloneBoard(board);
+  applyBoardMove(next, move);
   return next;
 }
 
-export function getLegalMovesForSquare(state: GameState, from: Coord): LegalMove[] {
-  const piece = state.board[from.row][from.col];
-  if (!piece || piece.color !== state.turn) return [];
-  const pseudo = generatePseudoMovesForPiece(state, from);
-  return pseudo.filter((m) => {
-    const simBoard = applyRawBoardMove(state.board, m);
-    return !isKingInCheck(simBoard, piece.color, state.hazards);
+function simulateMove(state: GameState, move: LegalMove, color: Color): boolean {
+  if (move.isCastle) {
+    const transit = cloneGameState(state);
+    const to = { row: move.from.row, col: (move.from.col + move.to.col) / 2 };
+    applyBoardMove(transit.board, { from: move.from, to });
+    if (isKingInCheck(transit, color)) return false;
+  }
+  return simulate(() => {
+    const next = applyMoveEffects(state, move);
+    if (next === state || isKingInCheck(next, color)) return false;
+    if (!next.pendingBonusMove && color === 'b' && (next.hazards.length || next.sporeEggs.length)) {
+      applyTurnEffects(next, 'w');
+      return !isKingInCheck(next, color);
+    }
+    return true;
   });
 }
 
-export function getAllLegalMoves(state: GameState, color: Color): LegalMove[] {
+function getStrictMovesForSquare(state: GameState, from: Coord): LegalMove[] {
+  const piece = state.board[from.row]?.[from.col];
+  if (!piece || piece.color !== state.turn) return [];
+  return generatePseudoMovesForPiece(state, from).filter((move) => simulateMove(state, move, piece.color));
+}
+
+export function getStrictLegalMoves(state: GameState, from?: Coord): LegalMove[] {
+  if (from) return getStrictMovesForSquare(state, from);
   const all: LegalMove[] = [];
-  for (let r = 0; r < 8; r++) {
-    for (let c = 0; c < 8; c++) {
-      const p = state.board[r][c];
-      if (p && p.color === color) {
-        const pseudo = generatePseudoMovesForPiece(state, { row: r, col: c });
-        for (const m of pseudo) {
-          const simBoard = applyRawBoardMove(state.board, m);
-          if (!isKingInCheck(simBoard, color, state.hazards)) {
-            all.push(m);
-          }
-        }
-      }
+  for (let row = 0; row < 8; row++) {
+    for (let col = 0; col < 8; col++) {
+      all.push(...getStrictMovesForSquare(state, { row, col }));
     }
   }
   return all;
+}
+
+export function getLegalMovesForSquare(state: GameState, from: Coord): LegalMove[] {
+  return getStrictLegalMoves(state, from);
+}
+
+export function getAllLegalMoves(state: GameState, color: Color): LegalMove[] {
+  return getStrictLegalMoves(state.turn === color ? state : { ...state, turn: color });
 }
 
 export function hasCustomImmunitiesForBlack(state: GameState): boolean {
@@ -1204,22 +1294,14 @@ function isInsufficientMaterial(board: Board): boolean {
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
       const p = board[r][c];
-      if (!p || p.type === 'k') continue;
+      if (!p) continue;
+      if ((p.abilityId === 'call_to_arms' || p.abilityId === 'royal_crusade' || p.abilityId === 'infinite_swarm') && (p.usesRemaining ?? 1) > 0) return false;
+      if (p.type === 'k') continue;
       if (p.type === 'p' || p.type === 'r' || p.type === 'q') return false;
       minors.push({ color: p.color, type: p.type });
     }
   }
   return minors.length <= 1;
-}
-
-function boardPositionKey(board: Board, turn: Color): string {
-  return (
-    turn +
-    ':' +
-    board
-      .map((row) => row.map((p) => (p ? p.color + p.type : '.')).join(''))
-      .join('/')
-  );
 }
 
 function eliminateOrStunBlackByAbility(state: GameState, r: number, c: number): boolean {
@@ -1244,7 +1326,7 @@ function eliminateOrStunBlackByAbility(state: GameState, r: number, c: number): 
         const reinf = makePiece('b', 'p', state.deck, nextUid('boss_reinf'), state.gameMode);
         reinf.hasMoved = true;
         state.board[1][col] = reinf;
-        if (isKingInCheck(state.board, 'w', state.hazards)) {
+        if (isKingInCheck(state, 'w')) {
           state.board[1][col] = null;
         } else {
           break;
@@ -1313,7 +1395,7 @@ function triggerBossPhase2(state: GameState): void {
     const guardRook = makePiece('b', 'r', state.deck, nextUid('boss_guard'), state.gameMode);
     guardRook.hasMoved = true;
     state.board[rr][cc] = guardRook;
-    if (isKingInCheck(state.board, 'w', state.hazards)) {
+    if (isKingInCheck(state, 'w')) {
       state.board[rr][cc] = null;
     } else {
       summoned += 1;
@@ -1339,7 +1421,7 @@ function triggerBossPhase2(state: GameState): void {
   }
 
   state.enPassantTarget = null;
-  const stillChecked = isKingInCheck(state.board, 'b', state.hazards);
+  const stillChecked = isKingInCheck(state, 'b');
   state.status = stillChecked ? 'check' : 'playing';
   state.winner = null;
   state.lastEvent = {
@@ -1361,7 +1443,13 @@ function triggerBossPhase2(state: GameState): void {
   });
 }
 
-function finalizeTurnAndStatus(state: GameState, nextTurn: Color): GameState {
+function hasLegalAbility(state: GameState): boolean {
+  return state.board.some((rank, row) =>
+    rank.some((piece, col) => piece?.color === state.turn && getAbilityTargets(state, { row, col }).length > 0)
+  );
+}
+
+function applyTurnEffects(state: GameState, nextTurn: Color): void {
   if (nextTurn === 'w') {
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
@@ -1377,7 +1465,7 @@ function finalizeTurnAndStatus(state: GameState, nextTurn: Color): GameState {
           if (p.refractActive) p.refractActive = false;
           if (p.heroicChargeActive) p.heroicChargeActive = false;
 
-          // Torre Nido de Esporas (Alien Tactical): 3 stationary turns -> spawn PeÃ³n ParÃ¡sito
+          // Torre Nido de Esporas (Alien Tactical): 3 stationary turns -> spawn Peón Parásito
           if (p.abilityId === 'spore_nest') {
             p.stationaryTurns = (p.stationaryTurns ?? 0) + 1;
             if (p.stationaryTurns >= 3) {
@@ -1437,7 +1525,7 @@ function finalizeTurnAndStatus(state: GameState, nextTurn: Color): GameState {
       const nextTurns = egg.turnsRemaining - 1;
       if (nextTurns <= 0) {
         if (egg.hatchMinor || egg.row === 0 || egg.row === 7) {
-          const hatchedType: PieceType = Math.random() < 0.5 ? 'b' : 'n';
+          const hatchedType: PieceType = egg.id.charCodeAt(egg.id.length - 1) % 2 === 0 ? 'b' : 'n';
           const hatched = makePiece(
             'w',
             hatchedType,
@@ -1463,7 +1551,7 @@ function finalizeTurnAndStatus(state: GameState, nextTurn: Color): GameState {
             to: { row: egg.row, col: egg.col },
             kind: 'major_hatch',
             faction: 'alien',
-            details: `Â¡MutaciÃ³n Mayor! Huevo eclosionÃ³ en ${getPieceDisplayName(
+            details: `¡Mutación Mayor! Huevo eclosionó en ${getPieceDisplayName(
               state.gameMode,
               'alien',
               hatchedType
@@ -1498,14 +1586,20 @@ function finalizeTurnAndStatus(state: GameState, nextTurn: Color): GameState {
     state.fullmoveNumber += 1;
   }
 
-  const inCheck = isKingInCheck(state.board, nextTurn, state.hazards);
+}
+
+function finalizeTurnAndStatus(state: GameState, nextTurn: Color): GameState {
+  const actionEvent = state.lastEvent;
+  applyTurnEffects(state, nextTurn);
+  state.actionEvent = actionEvent ?? state.lastEvent;
+  const inCheck = isKingInCheck(state, nextTurn);
   const legalMoves = getAllLegalMoves(state, nextTurn);
 
-  if (legalMoves.length === 0) {
+  const hasAbilityEscape = nextTurn === 'w' && legalMoves.length === 0 && hasLegalAbility(state);
+  if (legalMoves.length === 0 && !hasAbilityEscape) {
     if (inCheck) {
       if (
         nextTurn === 'b' &&
-        state.gameMode === 'overpowered' &&
         state.bossLevel === 'boss3' &&
         state.bossPhase === 1
       ) {
@@ -1526,7 +1620,7 @@ function finalizeTurnAndStatus(state: GameState, nextTurn: Color): GameState {
       state.winner = null;
     }
   } else {
-    const key = boardPositionKey(state.board, nextTurn);
+    const key = computeZobristHash(state);
     const count = (state.positionCounts[key] ?? 0) + 1;
     state.positionCounts[key] = count;
 
@@ -1572,31 +1666,18 @@ export function skipBonusMove(state: GameState): GameState {
   if (!state.pendingBonusMove) return state;
   const next = cloneGameState(state);
   next.pendingBonusMove = null;
+  next.lastEvent = null;
   return finalizeTurnAndStatus(next, 'b');
 }
 
-export function executeMove(state: GameState, move: LegalMove): GameState {
+function applyMoveEffects(state: GameState, move: LegalMove): GameState {
   const next = cloneGameState(state);
   const attacker = next.board[move.from.row][move.from.col];
   if (!attacker) return state;
 
   const target = next.board[move.to.row][move.to.col];
 
-  // Guardrail de seguridad: nunca capturar a un Rey; forzar evaluación de Jaque Mate / estado
-  if (target && target.type === 'k') {
-    const opp: Color = attacker.color === 'w' ? 'b' : 'w';
-    const evaluated = finalizeTurnAndStatus(next, opp);
-    if (evaluated.status === 'checkmate') {
-      evaluated.checkmateMeta = {
-        deliveringPiece: attacker.type,
-        deliveringSquare: move.from,
-        defeatedKingSquare: findKing(evaluated.board, opp) ?? move.to,
-        faction: attacker.faction,
-        overpowered: evaluated.gameMode === 'overpowered',
-      };
-    }
-    return evaluated;
-  }
+  if (target?.type === 'k') return state;
 
   // Shield bounce applies to Medieval shields and Future Phase Shield
   if (
@@ -1621,15 +1702,15 @@ export function executeMove(state: GameState, move: LegalMove): GameState {
       id: nextUid('mv'),
       turnNumber: next.fullmoveNumber,
       color: 'b',
-      notation: `${coordsToSquare(move.from)}Ã—${coordsToSquare(move.to)} (Escudo)`,
+      notation: `${coordsToSquare(move.from)}×${coordsToSquare(move.to)} (Escudo)`,
       pieceType: attacker.type,
       from: move.from,
       to: move.to,
       kind: 'shield_bounce',
       faction: 'classic',
-      details: `Escudo bloqueÃ³ la captura (${target.shieldCharges} carga(s) restante(s)).`,
+      details: `Escudo bloqueó la captura (${target.shieldCharges} carga(s) restante(s)).`,
     });
-    return finalizeTurnAndStatus(next, 'w');
+    return next;
   }
 
   next.sporeEggs = next.sporeEggs.filter(
@@ -1652,7 +1733,7 @@ export function executeMove(state: GameState, move: LegalMove): GameState {
     }
   }
 
-  next.board = applyRawBoardMove(next.board, move);
+  applyBoardMove(next.board, move);
   const movedPiece = next.board[move.to.row][move.to.col]!;
 
   // Acid Pool hazard check for Black
@@ -1679,7 +1760,7 @@ export function executeMove(state: GameState, move: LegalMove): GameState {
             spore.faction = 'alien';
             spore.hasMoved = true;
             next.board[r][c] = spore;
-            if (!isKingInCheck(next.board, 'w', next.hazards)) {
+            if (!isKingInCheck(next, 'w')) {
               hiveSporeCoord = { row: r, col: c };
               spawned = true;
               break;
@@ -1750,6 +1831,17 @@ export function executeMove(state: GameState, move: LegalMove): GameState {
       }
     : null;
 
+  if (move.isRefract) {
+    vfx = {
+      id: nextUid('vfx'),
+      type: 'prism_refract',
+      faction: attacker.faction,
+      from: move.from,
+      to: move.to,
+      affected: move.refractPivot ? [move.refractPivot] : undefined,
+    };
+  }
+
   let extraDetails: string | undefined;
 
   // Trigger bonus move completion
@@ -1793,7 +1885,7 @@ export function executeMove(state: GameState, move: LegalMove): GameState {
             to: move.to,
             affected: pushed,
           };
-          extraDetails = `Pulso Gravitacional empujÃ³ ${pushed.length} pieza(s).`;
+          extraDetails = `Pulso Gravitacional empujó ${pushed.length} pieza(s).`;
         }
       }
 
@@ -1821,11 +1913,11 @@ export function executeMove(state: GameState, move: LegalMove): GameState {
             faction: 'future',
             to: move.to,
           };
-          extraDetails = `Agujero Negro absorbiÃ³ ${absorbed} pieza(s) adyacente(s).`;
+          extraDetails = `Agujero Negro absorbió ${absorbed} pieza(s) adyacente(s).`;
         }
       }
 
-      // Alien Tactical / OP: MutaciÃ³n ParÃ¡sita / Xenomorfo
+      // Alien Tactical / OP: Mutación Parásita / Xenomorfo
       if (
         ((movedPiece.abilityId === 'parasite_mutation' &&
           capturedPiece.type !== 'q' &&
@@ -1845,14 +1937,14 @@ export function executeMove(state: GameState, move: LegalMove): GameState {
           faction: 'alien',
           to: move.to,
         };
-        extraDetails = `MutÃ³ en ${getPieceDisplayName(
+        extraDetails = `Mutó en ${getPieceDisplayName(
           next.gameMode,
           'alien',
           capturedPiece.type
         )}.`;
       }
 
-      // Alien OP: Depredador Ãcido leaves acid pool
+      // Alien OP: Depredador Ácido leaves acid pool
       if (movedPiece.abilityId === 'acid_predator') {
         next.hazards.push({
           id: nextUid('acid'),
@@ -1861,7 +1953,7 @@ export function executeMove(state: GameState, move: LegalMove): GameState {
           col: move.from.col,
           turnsRemaining: 4,
         });
-        extraDetails = 'DejÃ³ un charco de Ã¡cido letal.';
+        extraDetails = 'Dejó un charco de ácido letal.';
       }
 
       // Alien Tactical: Reina Colmena leaves 2-turn egg on capture
@@ -1879,7 +1971,7 @@ export function executeMove(state: GameState, move: LegalMove): GameState {
           from: move.from,
           to: move.to,
         };
-        extraDetails = 'DejÃ³ un Huevo de Esporas (2 turnos).';
+        extraDetails = 'Dejó un Huevo de Esporas (2 turnos).';
       }
 
       // Medieval Tactical: Caballo Templario bonus step
@@ -1920,7 +2012,7 @@ export function executeMove(state: GameState, move: LegalMove): GameState {
         });
         if (hasNextCap) {
           next.pendingBonusMove = { from: move.to, kind: 'apocalypse_chain' };
-          extraDetails = 'Â¡Carga Imparable! Segunda captura disponible.';
+          extraDetails = '¡Carga Imparable! Segunda captura disponible.';
         }
       }
     }
@@ -1949,7 +2041,7 @@ export function executeMove(state: GameState, move: LegalMove): GameState {
     ? move.isCastle === 'K'
       ? 'O-O'
       : 'O-O-O'
-    : `${piecePrefix}${isCapture ? 'Ã—' : ''}${coordsToSquare(move.to)}${
+    : `${piecePrefix}${isCapture ? '×' : ''}${coordsToSquare(move.to)}${
         move.promotion ? `=${move.promotion.toUpperCase()}` : ''
       }`;
 
@@ -1986,7 +2078,28 @@ export function executeMove(state: GameState, move: LegalMove): GameState {
     details: extraDetails,
   });
 
+  return next;
+}
+
+export function projectSearchMove(state: GameState, move: LegalMove): GameState {
+  return simulate(() => {
+    const next = applyMoveEffects({ ...state, boardHistory: [], moveHistory: [], positionCounts: {}, rewindHistory: [] }, move);
+    if (!next.pendingBonusMove) applyTurnEffects(next, state.turn === 'w' ? 'b' : 'w');
+    return next;
+  });
+}
+
+export function executeMove(state: GameState, move: LegalMove): GameState {
+  const legalMove = getLegalMovesForSquare(state, move.from).find((candidate) =>
+    candidate.to.row === move.to.row && candidate.to.col === move.to.col &&
+    candidate.promotion === move.promotion
+  );
+  if (!legalMove) return state;
+  const next = applyMoveEffects(state, legalMove);
+  const attacker = state.board[move.from.row][move.from.col]!;
+  const movedPiece = next.board[move.to.row][move.to.col];
   if (next.pendingBonusMove) {
+    next.actionEvent = next.lastEvent;
     next.boardHistory = [...next.boardHistory, cloneBoard(next.board)];
     return next;
   }
@@ -1995,7 +2108,7 @@ export function executeMove(state: GameState, move: LegalMove): GameState {
   const result = finalizeTurnAndStatus(next, opp);
   if (result.status === 'checkmate') {
     result.checkmateMeta = {
-      deliveringPiece: movedPiece.type,
+      deliveringPiece: movedPiece?.type ?? attacker.type,
       deliveringSquare: move.to,
       defeatedKingSquare: findKing(result.board, opp) ?? move.to,
       faction: attacker.faction,
@@ -2015,28 +2128,28 @@ export function isToggleAbility(abilityId?: AbilityId): boolean {
 
 export function toggleModeAbility(state: GameState, pos: Coord): GameState {
   const next = cloneGameState(state);
-  const piece = next.board[pos.row][pos.col];
-  if (!piece || piece.color !== 'w' || piece.cooldown > 0) return state;
+  const piece = next.board[pos.row]?.[pos.col];
+  if (!piece || piece.color !== 'w' || state.turn !== 'w' || piece.cooldown > 0) return state;
 
   if (piece.abilityId === 'shapeshift') {
     piece.shapeshiftActive = !piece.shapeshiftActive;
-    return next;
+    return isKingInCheck(next, state.turn) ? state : next;
   }
   if (piece.abilityId === 'prism_refract') {
     piece.refractActive = !piece.refractActive;
-    return next;
+    return isKingInCheck(next, state.turn) ? state : next;
   }
   if (piece.abilityId === 'heroic_charge') {
     piece.heroicChargeActive = !piece.heroicChargeActive;
-    return next;
+    return isKingInCheck(next, state.turn) ? state : next;
   }
   return state;
 }
 
-export function getAbilityTargets(state: GameState, from: Coord): Coord[] {
-  const piece = state.board[from.row][from.col];
+function getAbilityCandidates(state: GameState, from: Coord): Coord[] {
+  const piece = state.board[from.row]?.[from.col];
   if (!piece || piece.color !== 'w' || state.turn !== 'w' || !piece.abilityId) return [];
-  if (piece.cooldown > 0) return [];
+  if (piece.cooldown > 0 || (piece.frozenTurns ?? 0) > 0 || state.pendingBonusMove) return [];
   if (piece.usesRemaining !== undefined && piece.usesRemaining <= 0) return [];
 
   const ab = piece.abilityId;
@@ -2049,24 +2162,17 @@ export function getAbilityTargets(state: GameState, from: Coord): Coord[] {
         const r = from.row + dr;
         const c = from.col + dc;
         if (!inBounds(r, c) || state.board[r][c] !== null || isBlockingHazardAt(state.hazards, r, c)) continue;
-        const sim = cloneBoard(state.board);
-        sim[r][c] = { ...piece, hasMoved: true };
-        sim[from.row][from.col] = null;
-        if (!isKingInCheck(sim, 'w', state.hazards)) targets.push({ row: r, col: c });
+        targets.push({ row: r, col: c });
       }
     }
   } else if (ab === 'hyper_jump') {
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
         if (state.board[r][c] !== null || isBlockingHazardAt(state.hazards, r, c)) continue;
-        const sim = cloneBoard(state.board);
-        sim[r][c] = { ...piece, hasMoved: true };
-        sim[from.row][from.col] = null;
-        if (!isKingInCheck(sim, 'w', state.hazards)) targets.push({ row: r, col: c });
+        targets.push({ row: r, col: c });
       }
     }
   } else if (ab === 'orbital_laser' || ab === 'orbital_annihilator') {
-    if (isKingInCheck(state.board, 'w', state.hazards)) return [];
     for (const [dr, dc] of [
       [-1, 0],
       [1, 0],
@@ -2082,7 +2188,6 @@ export function getAbilityTargets(state: GameState, from: Coord): Coord[] {
       }
     }
   } else if (ab === 'solar_prism') {
-    if (isKingInCheck(state.board, 'w', state.hazards)) return [];
     for (const [dr, dc] of [
       [-1, -1],
       [-1, 1],
@@ -2098,7 +2203,6 @@ export function getAbilityTargets(state: GameState, from: Coord): Coord[] {
       }
     }
   } else if (ab === 'defense_matrix') {
-    if (isKingInCheck(state.board, 'w', state.hazards)) return [];
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
         if (state.board[r][c] === null && !isBlockingHazardAt(state.hazards, r, c)) {
@@ -2108,13 +2212,9 @@ export function getAbilityTargets(state: GameState, from: Coord): Coord[] {
     }
   } else if (ab === 'time_rewind') {
     if (state.rewindHistory.length >= 3) {
-      const snap = state.rewindHistory[state.rewindHistory.length - 3];
-      if (!isKingInCheck(snap.board, 'w', snap.hazards)) {
-        targets.push({ ...from });
-      }
+      targets.push({ ...from });
     }
   } else if (ab === 'blessing') {
-    if (isKingInCheck(state.board, 'w', state.hazards)) return [];
     for (let dr = -1; dr <= 1; dr++) {
       for (let dc = -1; dc <= 1; dc++) {
         if (dr === 0 && dc === 0) continue;
@@ -2126,11 +2226,8 @@ export function getAbilityTargets(state: GameState, from: Coord): Coord[] {
       }
     }
   } else if (ab === 'sacred_aura') {
-    if (!isKingInCheck(state.board, 'w', state.hazards)) {
-      targets.push({ ...from });
-    }
+    targets.push({ ...from });
   } else if (ab === 'iron_citadel') {
-    if (isKingInCheck(state.board, 'w', state.hazards)) return [];
     for (const [dr, dc] of [
       [-1, 0],
       [1, 0],
@@ -2148,7 +2245,6 @@ export function getAbilityTargets(state: GameState, from: Coord): Coord[] {
       }
     }
   } else if (ab === 'dragon_breath') {
-    if (isKingInCheck(state.board, 'w', state.hazards)) return [];
     for (let r = 0; r < 7; r++) {
       for (let c = 0; c < 7; c++) {
         if (Math.abs(r - from.row) <= 3 && Math.abs(c - from.col) <= 3) {
@@ -2162,29 +2258,22 @@ export function getAbilityTargets(state: GameState, from: Coord): Coord[] {
         if (dr === 0 && dc === 0) continue;
         const r = from.row + dr;
         const c = from.col + dc;
-        if (!inBounds(r, c) || state.board[r][c] !== null || isBlockingHazardAt(state.hazards, r, c)) continue;
-        const sim = cloneBoard(state.board);
-        sim[r][c] = makePiece('w', 'p', state.deck, 'sim', state.gameMode);
-        if (!isKingInCheck(sim, 'w', state.hazards)) targets.push({ row: r, col: c });
+        if (!inBounds(r, c) || r === 0 || r === 7 || state.board[r][c] !== null || isBlockingHazardAt(state.hazards, r, c)) continue;
+        targets.push({ row: r, col: c });
       }
     }
   } else if (ab === 'royal_crusade') {
-    if (!isKingInCheck(state.board, 'w', state.hazards)) {
-      targets.push({ ...from });
-    }
+    targets.push({ ...from });
   } else if (ab === 'mind_control') {
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
         const p = state.board[r][c];
         if (p && p.color === 'b' && p.type === 'p') {
-          if (getMindControlDestinations(state, { row: r, col: c }).length > 0) {
-            targets.push({ row: r, col: c });
-          }
+          targets.push({ row: r, col: c });
         }
       }
     }
   } else if (ab === 'mind_infestation') {
-    if (isKingInCheck(state.board, 'w', state.hazards)) return [];
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
         const p = state.board[r][c];
@@ -2194,35 +2283,24 @@ export function getAbilityTargets(state: GameState, from: Coord): Coord[] {
       }
     }
   } else if (ab === 'abyssal_tentacles') {
-    if (!isKingInCheck(state.board, 'w', state.hazards)) {
-      targets.push({ ...from });
-    }
+    targets.push({ ...from });
   } else if (ab === 'symbiosis') {
-    if (isKingInCheck(state.board, 'w', state.hazards)) return [];
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
         const p = state.board[r][c];
         if (p && p.color === 'w' && p.type === 'p') {
-          const sim = cloneBoard(state.board);
-          sim[r][c] = { ...piece };
-          sim[from.row][from.col] = { ...p };
-          if (!isKingInCheck(sim, 'w', state.hazards)) targets.push({ row: r, col: c });
+          targets.push({ row: r, col: c });
         }
       }
     }
   } else if (ab === 'infinite_swarm') {
-    if (!isKingInCheck(state.board, 'w', state.hazards)) {
-      targets.push({ ...from }); // Click own King to summon up to 3 Xenomorphs
-    }
+    targets.push({ ...from }); // Click own King to summon up to 3 Xenomorphs
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
         if (r === from.row && c === from.col) continue;
         const p = state.board[r][c];
         if (p && p.color === 'w') {
-          const sim = cloneBoard(state.board);
-          sim[r][c] = { ...piece };
-          sim[from.row][from.col] = { ...p };
-          if (!isKingInCheck(sim, 'w', state.hazards)) targets.push({ row: r, col: c });
+          targets.push({ row: r, col: c });
         }
       }
     }
@@ -2231,7 +2309,32 @@ export function getAbilityTargets(state: GameState, from: Coord): Coord[] {
   return targets;
 }
 
-export function getMindControlDestinations(state: GameState, pawnPos: Coord): Coord[] {
+export function getLegalAbilityTargets(state: GameState, from: Coord): Coord[] {
+  const candidates = getAbilityCandidates(state, from);
+  if (state.board[from.row]?.[from.col]?.abilityId === 'mind_control') {
+    return candidates.filter((pawn) => getMindControlDestinations(state, pawn, from).length > 0);
+  }
+  return candidates.filter((target) => simulate(() => {
+    const next = applyAbilityEffects(state, from, target);
+    return next !== state && !isKingInCheck(next, state.turn);
+  }));
+}
+
+export const getAbilityTargets = getLegalAbilityTargets;
+
+export function getMindControlDestinations(state: GameState, pawnPos: Coord, caster?: Coord): Coord[] {
+  if (!caster) {
+    for (let row = 0; row < 8; row++) {
+      for (let col = 0; col < 8; col++) {
+        const source = { row, col };
+        if (state.board[row][col]?.abilityId === 'mind_control' &&
+            getAbilityCandidates(state, source).some((p) => p.row === pawnPos.row && p.col === pawnPos.col)) {
+          return getMindControlDestinations(state, pawnPos, source);
+        }
+      }
+    }
+    return [];
+  }
   const pawn = state.board[pawnPos.row][pawnPos.col];
   if (!pawn || pawn.color !== 'b' || pawn.type !== 'p') return [];
   const dests: Coord[] = [];
@@ -2253,21 +2356,17 @@ export function getMindControlDestinations(state: GameState, pawnPos: Coord): Co
   }
 
   for (const dest of candidates) {
-    const sim = cloneBoard(state.board);
-    sim[dest.row][dest.col] = { ...pawn, hasMoved: true };
-    sim[pawnPos.row][pawnPos.col] = null;
-    if (isKingInCheck(sim, 'w', state.hazards)) continue;
-    if (isKingInCheck(sim, 'b', state.hazards)) {
-      const simState: GameState = { ...state, board: sim, turn: 'b' };
-      if (getAllLegalMoves(simState, 'b').length === 0) continue;
-    }
-    dests.push(dest);
+    const legal = simulate(() => {
+      const next = applyAbilityEffects(state, caster, pawnPos, dest);
+      if (next === state || isKingInCheck(next, state.turn)) return false;
+      return !isKingInCheck(next, 'b') || getAllLegalMoves(next, 'b').length > 0;
+    });
+    if (legal) dests.push(dest);
   }
-
   return dests;
 }
 
-export function executeActiveAbility(
+function applyAbilityEffects(
   state: GameState,
   from: Coord,
   target: Coord,
@@ -2305,22 +2404,16 @@ export function executeActiveAbility(
     }
     const last = s.moveHistory[s.moveHistory.length - 1];
     if (last) {
-      last.abilityBadge = s.gameMode === 'overpowered' ? 'overpowered' : 'ability';
-    }
-    const result = finalizeTurnAndStatus(s, 'b');
-    if (result.status === 'checkmate') {
-      result.checkmateMeta = {
-        deliveringPiece: piece.type,
-        deliveringSquare: target,
-        defeatedKingSquare: findKing(result.board, 'b') ?? target,
-        faction: piece.faction,
-        overpowered: result.gameMode === 'overpowered',
+      s.moveHistory[s.moveHistory.length - 1] = {
+        ...last,
+        abilityBadge: s.gameMode === 'overpowered' ? 'overpowered' : 'ability',
       };
     }
-    return result;
+    return s;
   };
 
   const ab = piece.abilityId;
+  next.lastEvent = null;
   next.stats.abilitiesUsed += 1;
   next.stats.totalPlayerMoves += 1;
   next.enPassantTarget = null;
@@ -2371,7 +2464,7 @@ export function executeActiveAbility(
       id: nextUid('mv'),
       turnNumber: next.fullmoveNumber,
       color: 'w',
-      notation: `Nâ‡¢${coordsToSquare(target)}`,
+      notation: `N⇢${coordsToSquare(target)}`,
       pieceType: 'n',
       from,
       to: target,
@@ -2379,8 +2472,8 @@ export function executeActiveAbility(
       faction: 'future',
       details:
         ab === 'hyper_jump'
-          ? `Hiper-Salto congelÃ³ ${frozenCount} enemigo(s).`
-          : 'Salto CuÃ¡ntico ejecutado.',
+          ? `Hiper-Salto congeló ${frozenCount} enemigo(s).`
+          : 'Salto Cuántico ejecutado.',
     });
     return finishAbilityTurn(next);
   }
@@ -2434,13 +2527,13 @@ export function executeActiveAbility(
       id: nextUid('mv'),
       turnNumber: next.fullmoveNumber,
       color: 'w',
-      notation: `Râš¡${coordsToSquare(endSq)} (Mira)`,
+      notation: `R-Láser ${coordsToSquare(endSq)} (Mira)`,
       pieceType: 'r',
       from,
       to: endSq,
       kind: 'laser_lock',
       faction: 'future',
-      details: 'LÃ¡ser Orbital fijado.',
+      details: 'Láser Orbital fijado.',
     });
     return finishAbilityTurn(next);
   }
@@ -2470,13 +2563,13 @@ export function executeActiveAbility(
       id: nextUid('mv'),
       turnNumber: next.fullmoveNumber,
       color: 'w',
-      notation: `Râš¡Ã—${destroyed}`,
+      notation: `R-Láser ×${destroyed}`,
       pieceType: 'r',
       from,
       to: lastSq,
       kind: 'ability_aoe',
       faction: 'future',
-      details: `Aniquilador Orbital borrÃ³ ${destroyed} pieza(s) en la lÃ­nea.`,
+      details: `Aniquilador Orbital borró ${destroyed} pieza(s) en la línea.`,
     });
     return finishAbilityTurn(next);
   }
@@ -2506,13 +2599,13 @@ export function executeActiveAbility(
       id: nextUid('mv'),
       turnNumber: next.fullmoveNumber,
       color: 'w',
-      notation: `Bâš¡Ã—${hits}`,
+      notation: `B-Láser ×${hits}`,
       pieceType: 'b',
       from,
       to: lastSq,
       kind: 'ability_aoe',
       faction: 'future',
-      details: `Prisma Solar desintegrÃ³ ${hits} pieza(s).`,
+      details: `Prisma Solar desintegró ${hits} pieza(s).`,
     });
     return finishAbilityTurn(next);
   }
@@ -2538,7 +2631,7 @@ export function executeActiveAbility(
       to: target,
       kind: 'ability_aoe',
       faction: 'future',
-      details: 'Matriz de Defensa bloqueÃ³ la casilla por 2 turnos.',
+      details: 'Matriz de Defensa bloqueó la casilla por 2 turnos.',
     });
     return finishAbilityTurn(next);
   }
@@ -2559,11 +2652,11 @@ export function executeActiveAbility(
       id: nextUid('mv'),
       turnNumber: next.fullmoveNumber,
       color: 'w',
-      notation: 'KâŸ² (Rebobinar)',
+      notation: 'K⟲ (Rebobinar)',
       pieceType: 'k',
       kind: 'ability_aoe',
       faction: 'future',
-      details: 'Soberano del Tiempo revirtiÃ³ el tablero 2 jugadas.',
+      details: 'Soberano del Tiempo revirtió el tablero 2 jugadas.',
     });
     return finishAbilityTurn(next);
   }
@@ -2582,13 +2675,13 @@ export function executeActiveAbility(
       id: nextUid('mv'),
       turnNumber: next.fullmoveNumber,
       color: 'w',
-      notation: `Bâœ¦${coordsToSquare(target)}`,
+      notation: `B✦${coordsToSquare(target)}`,
       pieceType: 'b',
       from,
       to: target,
       kind: 'blessing',
       faction: 'medieval',
-      details: 'BendiciÃ³n otorgÃ³ inmunidad por 1 turno.',
+      details: 'Bendición otorgó inmunidad por 1 turno.',
     });
     return finishAbilityTurn(next);
   }
@@ -2611,13 +2704,13 @@ export function executeActiveAbility(
       id: nextUid('mv'),
       turnNumber: next.fullmoveNumber,
       color: 'w',
-      notation: `Bâœ¦Ã—${blessed} (Aura)`,
+      notation: `B✦×${blessed} (Aura)`,
       pieceType: 'b',
       from,
       to: from,
       kind: 'ability_aoe',
       faction: 'medieval',
-      details: `Aura Sagrada protegiÃ³ ${blessed} pieza(s) en 3Ã—3.`,
+      details: `Aura Sagrada protegió ${blessed} pieza(s) en 3×3.`,
     });
     return finishAbilityTurn(next);
   }
@@ -2633,24 +2726,26 @@ export function executeActiveAbility(
       id: nextUid('mv'),
       turnNumber: next.fullmoveNumber,
       color: 'w',
-      notation: `RðŸ”¥Ã—${coordsToSquare(target)}`,
+      notation: `R-Fuego ×${coordsToSquare(target)}`,
       pieceType: 'r',
       from,
       to: target,
       kind: 'ability_aoe',
       faction: 'medieval',
-      details: 'Fuego de Catapulta destruyÃ³ pieza enemiga.',
+      details: 'Fuego de Catapulta destruyó pieza enemiga.',
     });
     return finishAbilityTurn(next);
   }
 
   if (ab === 'dragon_breath') {
     let burned = 0;
+    const affected: Coord[] = [];
     for (let dr = 0; dr <= 1; dr++) {
       for (let dc = 0; dc <= 1; dc++) {
         const r = target.row + dr;
         const c = target.col + dc;
         if (!inBounds(r, c)) continue;
+        affected.push({ row: r, col: c });
         const occ = next.board[r][c];
         if (occ && occ.color === 'b' && occ.type !== 'k') {
           if (eliminateOrStunBlackByAbility(next, r, c)) {
@@ -2670,18 +2765,18 @@ export function executeActiveAbility(
     }
     piece.cooldown = 2;
     next.lastMove = { from, to: target };
-    next.lastEvent = { id: nextUid('vfx'), type: 'capture', faction: 'medieval', from, to: target };
+    next.lastEvent = { id: nextUid('vfx'), type: 'dragon_breath', faction: 'medieval', from, to: target, affected };
     next.moveHistory.push({
       id: nextUid('mv'),
       turnNumber: next.fullmoveNumber,
       color: 'w',
-      notation: `QðŸ”¥Ã—${burned}`,
+      notation: `Q-Fuego ×${burned}`,
       pieceType: 'q',
       from,
       to: target,
       kind: 'ability_aoe',
       faction: 'medieval',
-      details: `Aliento de DragÃ³n incinerÃ³ ${burned} enemigo(s) en 2Ã—2.`,
+      details: `Aliento de Dragón incineró ${burned} enemigo(s) en 2×2.`,
     });
     return finishAbilityTurn(next);
   }
@@ -2709,7 +2804,7 @@ export function executeActiveAbility(
       to: target,
       kind: 'call_to_arms',
       faction: 'medieval',
-      details: 'PeÃ³n Escudero invocado junto al Rey.',
+      details: 'Peón Escudero invocado junto al Rey.',
     });
     return finishAbilityTurn(next);
   }
@@ -2755,7 +2850,7 @@ export function executeActiveAbility(
       to: from,
       kind: 'ability_aoe',
       faction: 'medieval',
-      details: `Cruzada Real invocÃ³ ${knights} Caballo(s) y escudÃ³ tus peones.`,
+      details: `Cruzada Real invocó ${knights} Caballo(s) y escudó tus peones.`,
     });
     return finishAbilityTurn(next);
   }
@@ -2769,7 +2864,11 @@ export function executeActiveAbility(
       next.capturedByWhite.push(victim.type);
     }
     next.board[target.row][target.col] = null;
-    next.board[mindControlDest.row][mindControlDest.col] = { ...enemyPawn, hasMoved: true };
+    next.board[mindControlDest.row][mindControlDest.col] = {
+      ...enemyPawn,
+      type: mindControlDest.row === 7 ? 'q' : 'p',
+      hasMoved: true,
+    };
     piece.cooldown = 5;
     if (piece.usesRemaining !== undefined) {
       piece.usesRemaining = Math.max(0, piece.usesRemaining - 1);
@@ -2780,13 +2879,13 @@ export function executeActiveAbility(
       id: nextUid('mv'),
       turnNumber: next.fullmoveNumber,
       color: 'w',
-      notation: `Î¨${coordsToSquare(target)}â†’${coordsToSquare(mindControlDest)}`,
+      notation: `Î¨${coordsToSquare(target)}→${coordsToSquare(mindControlDest)}`,
       pieceType: 'b',
       from: target,
       to: mindControlDest,
       kind: 'mind_control',
       faction: 'alien',
-      details: 'Control Mental moviÃ³ peÃ³n enemigo.',
+      details: 'Control Mental movió peón enemigo.',
     });
     return finishAbilityTurn(next);
   }
@@ -2818,7 +2917,7 @@ export function executeActiveAbility(
       to: target,
       kind: 'ability_aoe',
       faction: 'alien',
-      details: `InfestaciÃ³n Mental convirtiÃ³ ${victim.type.toUpperCase()} enemigo en aliado.`,
+      details: `Infestación Mental convirtió ${victim.type.toUpperCase()} enemigo en aliado.`,
     });
     return finishAbilityTurn(next);
   }
@@ -2858,13 +2957,13 @@ export function executeActiveAbility(
       id: nextUid('mv'),
       turnNumber: next.fullmoveNumber,
       color: 'w',
-      notation: `RðŸ¦‘Ã—${devoured}`,
+      notation: `R-Tentáculos ×${devoured}`,
       pieceType: 'r',
       from,
       to: from,
       kind: 'ability_aoe',
       faction: 'alien',
-      details: `TentÃ¡culos atrajeron ${pulled} pieza(s) y devoraron ${devoured} peÃ³n(es).`,
+      details: `Tentáculos atrajeron ${pulled} pieza(s) y devoraron ${devoured} peón(es).`,
     });
     return finishAbilityTurn(next);
   }
@@ -2881,13 +2980,13 @@ export function executeActiveAbility(
       id: nextUid('mv'),
       turnNumber: next.fullmoveNumber,
       color: 'w',
-      notation: `Kâ‡„${coordsToSquare(target)}`,
+      notation: `K⇄${coordsToSquare(target)}`,
       pieceType: 'k',
       from,
       to: target,
       kind: 'warp_jump',
       faction: 'alien',
-      details: 'Simbiosis intercambiÃ³ Rey y PeÃ³n ParÃ¡sito.',
+      details: 'Simbiosis intercambió Rey y Peón Parásito.',
     });
     return finishAbilityTurn(next);
   }
@@ -2923,7 +3022,7 @@ export function executeActiveAbility(
         to: from,
         kind: 'ability_aoe',
         faction: 'alien',
-        details: `Enjambre Infinito invocÃ³ ${spawned} Peones Xenomorfos.`,
+        details: `Enjambre Infinito invocó ${spawned} Peones Xenomorfos.`,
       });
       return finishAbilityTurn(next);
     } else {
@@ -2938,19 +3037,48 @@ export function executeActiveAbility(
         id: nextUid('mv'),
         turnNumber: next.fullmoveNumber,
         color: 'w',
-        notation: `Kâ‡„${coordsToSquare(target)}`,
+        notation: `K⇄${coordsToSquare(target)}`,
         pieceType: 'k',
         from,
         to: target,
         kind: 'warp_jump',
         faction: 'alien',
-        details: 'Overmind intercambiÃ³ posiciÃ³n con aliado.',
+        details: 'Overmind intercambió posición con aliado.',
       });
       return finishAbilityTurn(next);
     }
   }
 
   return state;
+}
+
+export function executeActiveAbility(
+  state: GameState,
+  from: Coord,
+  target: Coord,
+  mindControlDest?: Coord
+): GameState {
+  const piece = state.board[from.row]?.[from.col];
+  const matches = (a: Coord, b: Coord) => a.row === b.row && a.col === b.col;
+  if (!piece || !getAbilityCandidates(state, from).some((candidate) => matches(candidate, target))) return state;
+  if (piece.abilityId === 'mind_control' &&
+      (!mindControlDest || !getMindControlDestinations(state, target, from).some((dest) => matches(dest, mindControlDest)))) {
+    return state;
+  }
+
+  const next = applyAbilityEffects(state, from, target, mindControlDest);
+  if (next === state || isKingInCheck(next, state.turn)) return state;
+  const result = finalizeTurnAndStatus(next, 'b');
+  if (result.status === 'checkmate') {
+    result.checkmateMeta = {
+      deliveringPiece: piece.type,
+      deliveringSquare: target,
+      defeatedKingSquare: findKing(result.board, 'b') ?? target,
+      faction: piece.faction,
+      overpowered: result.gameMode === 'overpowered',
+    };
+  }
+  return result;
 }
 
 const EXPOSURE_VALUES: Record<PieceType, number> = {
@@ -2994,33 +3122,32 @@ export function detonatePendingLasers(state: GameState): {
   let hitPiece: PieceType | null = null;
   let targetCoord: Coord | null = null;
 
+  let detonated = false;
   for (const laser of next.pendingLasers) {
     const caster = next.board[laser.from.row]?.[laser.from.col];
-    if (!caster || caster.id !== laser.casterId) {
-      continue;
-    }
+    if (!caster || caster.id !== laser.casterId || (caster.frozenTurns ?? 0) > 0) continue;
+    const impactSq = firstLaserImpact(next, laser) ?? laser.lineSquares.at(-1);
+    if (!impactSq) continue;
+    detonated = true;
 
-    let impactSq = laser.lineSquares[laser.lineSquares.length - 1];
-    for (const sq of laser.lineSquares) {
-      const occ = next.board[sq.row][sq.col];
-      if (occ) {
-        impactSq = sq;
-        if (occ.color === 'b' && occ.type !== 'k') {
-          if (occ.shieldCharges && occ.shieldCharges > 0) {
-            occ.shieldCharges = 0;
-          }
-          hitPiece = occ.type;
-          targetCoord = sq;
-          eliminateOrStunBlackByAbility(next, sq.row, sq.col);
-        }
-        break;
+    const victim = next.board[impactSq.row][impactSq.col];
+    const hit = victim && victim.color !== caster.color && victim.type !== 'k';
+    if (hit) {
+      if ((victim.shieldCharges ?? 0) > 0) victim.shieldCharges = 0;
+      hitPiece = victim.type;
+      targetCoord = impactSq;
+      if (caster.color === 'w') {
+        eliminateOrStunBlackByAbility(next, impactSq.row, impactSq.col);
+      } else {
+        next.board[impactSq.row][impactSq.col] = null;
+        next.capturedByBlack.push(victim.type);
       }
     }
 
     next.lastEvent = {
       id: nextUid('vfx'),
       type: 'orbital_laser',
-      faction: 'future',
+      faction: caster.faction,
       from: laser.from,
       to: impactSq,
     };
@@ -3028,37 +3155,36 @@ export function detonatePendingLasers(state: GameState): {
     next.moveHistory.push({
       id: nextUid('mv'),
       turnNumber: next.fullmoveNumber,
-      color: 'w',
-      notation: hitPiece
-        ? `LASER x${coordsToSquare(impactSq)} (${hitPiece.toUpperCase()})`
+      color: caster.color,
+      notation: hit
+        ? `LASER x${coordsToSquare(impactSq)} (${victim.type.toUpperCase()})`
         : `LASER ${coordsToSquare(impactSq)} (Evadido)`,
-      pieceType: 'r',
+      pieceType: caster.type,
       from: laser.from,
       to: impactSq,
       kind: 'laser_fire',
-      faction: 'future',
-      details: hitPiece
-        ? 'LÃ¡ser Orbital detonÃ³ y destruyÃ³ pieza enemiga.'
-        : 'Stockfish evadiÃ³ la lÃ­nea de fuego del LÃ¡ser Orbital.',
+      faction: caster.faction,
     });
   }
 
   next.pendingLasers = [];
+  if (!detonated) return { state: next, detonated, hitPiece, targetCoord };
+  next.actionEvent = next.lastEvent;
 
-  const blackInCheck = isKingInCheck(next.board, 'b', next.hazards);
+  const blackInCheck = isKingInCheck(next, 'b');
   const blackLegal = getAllLegalMoves(next, 'b');
-  const whiteInCheck = isKingInCheck(next.board, 'w', next.hazards);
+  const whiteInCheck = isKingInCheck(next, 'w');
   const whiteLegal = getAllLegalMoves(next, 'w');
 
   if (blackLegal.length === 0 && blackInCheck) {
     if (
-      next.gameMode === 'overpowered' &&
       next.bossLevel === 'boss3' &&
       next.bossPhase === 1
     ) {
       triggerBossPhase2(next);
     } else {
       next.status = 'checkmate';
+      next.turn = 'b';
       next.winner = 'w';
       next.checkmateMeta = {
         deliveringPiece: 'r',
@@ -3075,7 +3201,7 @@ export function detonatePendingLasers(state: GameState): {
         to: findKing(next.board, 'b') ?? undefined,
       };
     }
-  } else if (whiteLegal.length === 0) {
+  } else if (whiteLegal.length === 0 && !hasLegalAbility({ ...next, turn: 'w' })) {
     next.status = whiteInCheck ? 'checkmate' : 'stalemate';
     next.winner = whiteInCheck ? 'b' : null;
     if (whiteInCheck) {
@@ -3087,12 +3213,12 @@ export function detonatePendingLasers(state: GameState): {
         overpowered: next.gameMode === 'overpowered',
       };
     }
-  } else if (whiteInCheck || blackInCheck) {
+  } else if (next.turn === 'w' ? whiteInCheck : blackInCheck) {
     next.status = 'check';
   } else {
     next.status = 'playing';
   }
 
   next.boardHistory = [...next.boardHistory, cloneBoard(next.board)];
-  return { state: next, detonated: true, hitPiece, targetCoord };
+  return { state: next, detonated, hitPiece, targetCoord };
 }

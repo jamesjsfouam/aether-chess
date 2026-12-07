@@ -3,16 +3,16 @@ import { motion } from 'framer-motion';
 import * as THREE from 'three';
 import { soundEngine } from '../audio/soundEngine';
 import { BOSS_TIERS, DIFFICULTIES, FACTIONS } from '../engine/factions';
-import type { BossLevel, DifficultyId, FactionId, GameMode, OpponentMode } from '../engine/types';
+import type { BossLevel, DifficultyId, FactionId, GameMode } from '../engine/types';
 import { OverpoweredSurgeIcon } from './icons/CustomIcons';
-import { createDynamic3DPieceGroup } from './three/DynamicPieceLoader';
+import { createDynamic3DPieceGroup, disposeDynamicPieceGroup } from './three/DynamicPieceLoader';
 
 interface Props {
   faction: Exclude<FactionId, 'classic'>;
   opponentFaction?: FactionId;
   isMixed: boolean;
   gameMode: GameMode;
-  opponentMode: OpponentMode;
+  commander?: string;
   difficulty: DifficultyId;
   bossLevel: BossLevel;
   onComplete: () => void;
@@ -23,7 +23,7 @@ export const VSScreen: React.FC<Props> = ({
   opponentFaction = 'classic',
   isMixed,
   gameMode,
-  opponentMode,
+  commander,
   difficulty,
   bossLevel,
   onComplete,
@@ -45,6 +45,7 @@ export const VSScreen: React.FC<Props> = ({
 
     let raf = 0;
     let renderer: THREE.WebGLRenderer | null = null;
+    const kings: THREE.Group[] = [];
     try {
       const w = container.clientWidth || 680;
       const h = container.clientHeight || 220;
@@ -74,11 +75,13 @@ export const VSScreen: React.FC<Props> = ({
       playerKing.position.set(-1.35, 0, 0);
       playerKing.rotation.y = Math.PI / 5;
       scene.add(playerKing);
+      kings.push(playerKing);
 
       const rivalKing = createDynamic3DPieceGroup('k', opponentFaction, 'b', gameMode === 'overpowered');
       rivalKing.position.set(1.35, 0, 0);
       rivalKing.rotation.y = -Math.PI / 5;
       scene.add(rivalKing);
+      kings.push(rivalKing);
 
       const animate = () => {
         playerKing.rotation.y += 0.015;
@@ -93,22 +96,21 @@ export const VSScreen: React.FC<Props> = ({
 
     return () => {
       if (raf) cancelAnimationFrame(raf);
+      kings.forEach(disposeDynamicPieceGroup);
       renderer?.dispose();
+      renderer?.forceContextLoss();
+      renderer?.domElement.remove();
     };
   }, [faction, opponentFaction, gameMode]);
 
   const fMeta = FACTIONS[faction];
   const oppTitle =
-    opponentMode === 'local'
-      ? 'JUGADOR 2 (LOCAL)'
-      : gameMode === 'overpowered'
-      ? `STOCKFISH 19 · ${BOSS_TIERS[bossLevel].shortLabel}`
-      : `STOCKFISH 19 · ${DIFFICULTIES[difficulty].label}`;
+    commander ?? (gameMode === 'overpowered'
+      ? `AETHER ENGINE · ${BOSS_TIERS[bossLevel].shortLabel}`
+      : `AETHER ENGINE · ${DIFFICULTIES[difficulty].label}`);
 
   const oppSub =
-    opponentMode === 'local'
-      ? 'Tablero Compartido'
-      : gameMode === 'overpowered'
+    gameMode === 'overpowered'
       ? BOSS_TIERS[bossLevel].eloLabel
       : DIFFICULTIES[difficulty].eloLabel;
 

@@ -1,3 +1,5 @@
+import { StoryCampaign } from './components/StoryCampaign';
+import { LobbyStage3D } from './components/LobbyStage3D';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
@@ -17,8 +19,6 @@ import {
 import { soundEngine } from './audio/soundEngine';
 import {
   animateHudImpact,
-  playToneAbilityStinger,
-  playToneBrilliantChord,
 } from './services/externalMedia';
 import { AtmosphericBackdrop } from './components/AtmosphericBackdrop';
 import { ChessBoard } from './components/ChessBoard';
@@ -49,11 +49,13 @@ import {
   detonatePendingLasers,
   executeActiveAbility,
   executeMove,
+  findKing,
   getAbilityTargets,
   getAllLegalMoves,
   getLegalMovesForSquare,
   getLowestAttackerValue,
   getMindControlDestinations,
+  getPinAttackers,
   isToggleAbility,
   skipBonusMove,
   toggleModeAbility,
@@ -68,6 +70,12 @@ import {
 import { hasBothKings } from './engine/fen';
 import {
   TOWER_FLOORS,
+  TOWER_FLOOR_COUNT,
+  STORY_MISSIONS,
+  loadStoryProgress,
+  saveStoryProgress,
+  type StoryMission,
+  type TowerFloor,
   clearCampaignRun,
   loadCampaignRun,
   saveCampaignRun,
@@ -101,6 +109,9 @@ import type {
 
 export function App() {
   const [inSetup, setInSetup] = useState(true);
+  const [showStory, setShowStory] = useState(false);
+  const [storyCleared, setStoryCleared] = useState(loadStoryProgress);
+  const [storyMission, setStoryMission] = useState<StoryMission | null>(null);
   const [inTowerMap, setInTowerMap] = useState(false);
   const [showRelicDraft, setShowRelicDraft] = useState(false);
   const [campaignRun, setCampaignRun] = useState<CampaignRunState | null>(() =>
@@ -156,7 +167,6 @@ export function App() {
     } catch {
       // Ignore storage errors
     }
-    soundEngine.crossfadeToArena(arenaEnv);
   }, [arenaEnv]);
   const [hintMove, setHintMove] = useState<{ from: Coord; to: Coord } | null>(null);
   const [deck, setDeck] = useState<DeckConfig>(() => createPresetDeck('future'));
@@ -206,6 +216,8 @@ export function App() {
   );
   const [viewPlyIndex, setViewPlyIndex] = useState<number | null>(null);
 
+  const [premoveSource, setPremoveSource] = useState<Coord | null>(null);
+  const [premove, setPremove] = useState<{ from: Coord; to: Coord } | null>(null);
   const [selectedSquare, setSelectedSquare] = useState<Coord | null>(null);
   const [inspectedSquare, setInspectedSquare] = useState<Coord | null>(null);
   const [isTargetingAbility, setIsTargetingAbility] = useState(false);
@@ -233,6 +245,26 @@ export function App() {
   } | null>(null);
   const [shakeTrigger, setShakeTrigger] = useState(0);
   const primaryFaction = deck.mode === 'mixed' ? 'future' : deck.mode;
+  const arenaPhase = gameState.fullmoveNumber < 9 ? 0 : gameState.fullmoveNumber < 25 ? 1 : 2;
+  const middleArenas = { future: 'quantum', medieval: 'forge', alien: 'hive' } as const;
+  const openingArena = arenaEnv;
+  const middleArena = middleArenas[primaryFaction];
+  const activeArena = !settings.autoArena || arenaPhase === 0 ? openingArena
+    : arenaPhase === 1 ? middleArena === openingArena ? 'orbital' : middleArena
+    : openingArena === 'obsidian' ? 'forge' : 'obsidian';
+
+  useEffect(() => {
+    if (inSetup || inTowerMap) return;
+    soundEngine.crossfadeToArena(activeArena, arenaPhase, settings.musicTrack);
+  }, [activeArena, arenaPhase, settings.musicTrack, inSetup, inTowerMap]);
+
+  useEffect(() => {
+    if (storyMission && gameState.winner === 'w' && storyMission.id === storyCleared + 1) {
+      saveStoryProgress(storyMission.id);
+      setStoryCleared(storyMission.id);
+    }
+  }, [storyMission, storyCleared, gameState.winner]);
+
 
   useEffect(() => {
     if (inSetup) return;
@@ -318,6 +350,7 @@ export function App() {
     gameState.status === 'checkmate' ||
     gameState.status === 'stalemate' ||
     gameState.status === 'timeout' ||
+    gameState.status === 'resigned' ||
     gameState.status === 'draw';
 
   useEffect(() => {
@@ -364,7 +397,7 @@ export function App() {
     const nextRun: CampaignRunState = {
       ...campaignRun,
       clearedFloors: cleared,
-      pendingRelicDraft: won && campaignRun.currentFloor < 5,
+      pendingRelicDraft: won && campaignRun.currentFloor < TOWER_FLOOR_COUNT,
       stats: {
         brilliantMoves: campaignRun.stats.brilliantMoves + gameState.stats.brilliantMoves,
         totalKills: campaignRun.stats.totalKills + gameState.stats.captures,
@@ -407,16 +440,11 @@ export function App() {
   useEffect(() => {
     saveSettings(settings);
     soundEngine.setSfxVolume(settings.sfxVolume);
+    soundEngine.setHudVolume(settings.hudVolume);
     soundEngine.setMusicVolume(settings.musicVolume);
     soundEngine.setSfxMuted(settings.sfxMuted);
     soundEngine.setMusicMuted(settings.musicMuted);
   }, [settings]);
-
-  useEffect(() => {
-    if (gameMode !== 'overpowered') {
-      soundEngine.setMusicTrack(settings.musicTrack);
-    }
-  }, [settings.musicTrack, gameMode]);
 
   const updateSettings = useCallback((next: UserSettings) => {
     setSettings(next);
@@ -491,7 +519,7 @@ export function App() {
   );
 
   const triggerEventAudioAndShake = useCallback((state: GameState) => {
-    const ev = state.lastEvent;
+    const ev = state.lastEvent?.type === 'boss_phase2' ? state.lastEvent : state.actionEvent ?? state.lastEvent;
     if (state.status === 'checkmate') {
       soundEngine.playCheckmate(
         state.winner === 'w',
@@ -507,20 +535,20 @@ export function App() {
       soundEngine.playMove();
       return;
     }
-    if (ev.type === 'capture') {
+    if (ev.type === 'capture' || ev.type === 'dragon_breath') {
       soundEngine.playCapture(ev.faction);
       if (ev.faction === 'medieval') setShakeTrigger((s) => s + 1);
     } else if (ev.type === 'laser_lock') {
       soundEngine.playLaserLock();
-      void playToneAbilityStinger('future');
+
       if (ev.to) triggerComicPop(ev.to, 'MIRA LÁSER', '#22d3ee');
-    } else if (ev.type === 'orbital_laser' || ev.type === 'laser_fire') {
+    } else if (ev.type === 'orbital_laser' || ev.type === 'laser_fire' || ev.type === 'prism_refract') {
       soundEngine.playLaserFire();
-      void playToneAbilityStinger('future');
+
       if (ev.to) triggerComicPop(ev.to, 'LÁSER ORBITAL', '#06b6d4');
     } else if (ev.type === 'warp_jump') {
       soundEngine.playAbility('warp_jump');
-      void playToneAbilityStinger(ev.faction);
+
       if (ev.to) {
         triggerComicPop(
           ev.to,
@@ -530,7 +558,7 @@ export function App() {
       }
     } else if (ev.type === 'blessing') {
       soundEngine.playAbility('blessing');
-      void playToneAbilityStinger(ev.faction);
+
       if (ev.to) {
         triggerComicPop(
           ev.to,
@@ -540,28 +568,28 @@ export function App() {
       }
     } else if (ev.type === 'call_to_arms') {
       soundEngine.playAbility('call_to_arms');
-      void playToneAbilityStinger('medieval');
+
       if (ev.to) triggerComicPop(ev.to, 'SIN CUARTEL', '#f97316');
     } else if (ev.type === 'shield_bounce') {
       soundEngine.playAbility('shield_bounce');
-      void playToneAbilityStinger('medieval');
+
       setShakeTrigger((s) => s + 1);
       if (ev.to) triggerComicPop(ev.to, 'REBOTA', '#06b6d4');
     } else if (ev.type === 'spore_egg_major_hatch') {
       soundEngine.playMajorMutation();
-      void playToneAbilityStinger('alien');
+
       if (ev.to) triggerComicPop(ev.to, 'VIRUS LETAL', '#22c55e');
     } else if (ev.type === 'parasite_mutation') {
       soundEngine.playAbility('mind_control');
-      void playToneAbilityStinger('alien');
+
       if (ev.to) triggerComicPop(ev.to, 'CONTAGIADA', '#ef4444');
     } else if (ev.type === 'spore_egg_hatch' || ev.type === 'spore_egg_plant') {
       soundEngine.playAbility('mind_control');
-      void playToneAbilityStinger('alien');
+
       if (ev.to) triggerComicPop(ev.to, 'ESPORAS', '#84cc16');
     } else if (ev.type === 'mind_control') {
       soundEngine.playAbility('mind_control');
-      void playToneAbilityStinger('alien');
+
       if (ev.to) triggerComicPop(ev.to, 'EVOLUCIONA', '#a855f7');
     } else if (ev.type === 'boss_phase2') {
       soundEngine.playBossAlarm();
@@ -627,7 +655,7 @@ export function App() {
         const engine = aetherRef.current;
         const prevCp = evalCpRef.current;
 
-        const result = engine
+        const response = engine
           ? await engine.chooseBestMove({
               state: stateAfterWhite,
               difficulty,
@@ -636,12 +664,16 @@ export function App() {
           : null;
         if (matchSessionRef.current !== session) return;
 
-        if (!result || !result.bestMove) {
-          const msg = engine?.initError ?? 'AetherEngine no devolvió una jugada válida.';
-          setStockfishError(msg);
-          console.error('[AetherEngine] Error de motor:', msg);
-          return;
-        }
+        const returnedMove = response?.bestMove;
+        const chosen = returnedMove && blackLegal.find((move) =>
+          move.from.row === returnedMove.from.row && move.from.col === returnedMove.from.col &&
+          move.to.row === returnedMove.to.row && move.to.col === returnedMove.to.col &&
+          move.promotion === returnedMove.promotion
+        );
+        const result = response && chosen ? { ...response, bestMove: chosen } : {
+          bestMove: blackLegal[0], bestUci: null, evalCp: prevCp, mateIn: null,
+          depth: 0, nodes: 0, nps: 0, elapsedMs: 0, tacticalNote: null,
+        };
 
         setSfLatencyMs(result.elapsedMs);
         setAiTelemetry({
@@ -713,13 +745,13 @@ export function App() {
             setBrilliantSquare(playerMoveMeta.to);
             setBrilliantEdit({ id: `edit_${Date.now()}`, square: playerMoveMeta.to });
             soundEngine.playBrilliantImpact(stateAfterWhite.deck.slots[playerMoveMeta.pieceType]);
-            void playToneBrilliantChord();
+
             animateHudImpact(document.getElementById('aether-board-stage'));
             window.setTimeout(() => setBrilliantEdit(null), 1350);
           }
         }
 
-        const chosen = result.bestMove;
+        const chosenMove = result.bestMove;
 
         // Ensure player's move & unit animation finish cleanly before AI responds
         const minPacingMs =
@@ -736,7 +768,7 @@ export function App() {
           setBlackClockMs((c) => (c !== null ? c + tc.incrementMs : null));
         }
 
-        const afterBlack = executeMove(stateAfterWhite, chosen);
+        const afterBlack = executeMove(stateAfterWhite, chosenMove);
         setGameState(afterBlack);
         triggerEventAudioAndShake(afterBlack);
 
@@ -782,9 +814,10 @@ export function App() {
         // Phase 3: Detonate pending lasers at the start of White's turn!
         if (finalAfterBlack.pendingLasers.length > 0 && finalAfterBlack.status !== 'checkmate') {
           await new Promise((r) => window.setTimeout(r, 320));
+          if (matchSessionRef.current !== session) return;
           const det = detonatePendingLasers(finalAfterBlack);
+          setGameState(det.state);
           if (det.detonated) {
-            setGameState(det.state);
             soundEngine.playLaserFire();
             if (det.hitPiece) {
               setShakeTrigger((s) => s + 1);
@@ -794,8 +827,10 @@ export function App() {
       } catch (err) {
         console.error('Stockfish turn error:', err);
       } finally {
-        setIsThinking(false);
-        setPhase('IDLE');
+        if (matchSessionRef.current === session) {
+          setIsThinking(false);
+          setPhase('IDLE');
+        }
       }
     },
     [difficulty, timeControl, triggerEventAudioAndShake, setPhase]
@@ -813,10 +848,15 @@ export function App() {
     setStockfishError(null);
     setHintMove(null);
     setDeck(runToPlay.deck);
-    setDifficulty(floorDef.difficulty);
+    const eliteDifficulty = `lvl${Math.min(8, Number(floorDef.difficulty.slice(3)) + 1)}` as DifficultyId;
+    setDifficulty(runToPlay.selectedNodeKind === 'elite' ? eliteDifficulty : floorDef.difficulty);
     setGameMode(floorDef.isBossOverpowered ? 'overpowered' : 'tactical');
     setBossLevel('boss3');
     setOpponentMode('campaign');
+    setStoryMission(null);
+    setShowStory(false);
+    setPremove(null);
+    setPremoveSource(null);
     setShowBossPhase2Banner(false);
     handledMateSessionRef.current = null;
     setPreviewCinematic(null);
@@ -839,6 +879,7 @@ export function App() {
       {
         floor: floorDef.floor,
         relics: runToPlay.relics,
+        sanctuary: runToPlay.selectedNodeKind === 'sanctuary',
         overpoweredSlots: runToPlay.overpoweredSlots,
         blackFaction: floorDef.faction,
         isBossOverpowered: floorDef.isBossOverpowered,
@@ -868,8 +909,6 @@ export function App() {
     setInSetup(false);
     setInTowerMap(false);
     setShowVSScreen(true);
-    const track = floorDef.isBossOverpowered ? 'arcade' : settings.musicTrack;
-    soundEngine.setMusicTrack(track);
     soundEngine.startMusic();
   };
 
@@ -880,7 +919,8 @@ export function App() {
     newMode: GameMode,
     newBossLevel: BossLevel = bossLevel,
     newOpponentMode: OpponentMode = opponentMode,
-    newAiFaction: FactionId = aiFaction
+    newAiFaction: FactionId = aiFaction,
+    mission: StoryMission | null = null
   ) => {
     if (newOpponentMode === 'campaign') {
       const freshRun: CampaignRunState = {
@@ -917,6 +957,11 @@ export function App() {
     setBossLevel(newBossLevel);
     setOpponentMode(newOpponentMode);
     setAiFaction(newAiFaction);
+    setStoryMission(mission);
+    if (mission) setArenaEnv(mission.arena);
+    setShowStory(false);
+    setPremove(null);
+    setPremoveSource(null);
     setShowBossPhase2Banner(false);
     handledMateSessionRef.current = null;
     setPreviewCinematic(null);
@@ -937,7 +982,8 @@ export function App() {
       newMode,
       newBossLevel,
       undefined,
-      newAiFaction
+      newAiFaction,
+      mission?.unlockedRoles
     );
     setGameState(fresh);
     setViewPlyIndex(null);
@@ -969,13 +1015,20 @@ export function App() {
     } catch {
       // Ignore
     }
-    const track = newMode === 'overpowered' ? 'arcade' : settings.musicTrack;
-    soundEngine.setMusicTrack(track);
     soundEngine.startMusic();
   };
 
+  const startStoryMission = (mission: StoryMission) => {
+    if (mission.id > storyCleared + 1) return;
+    handleStartMatch(createPresetDeck(mission.faction), mission.difficulty, 'unlimited', 'tactical', 'boss1', 'stockfish', mission.rival, mission);
+  };
+
   const handleRematch = () => {
-    handleStartMatch(deck, difficulty, timeControl, gameMode, bossLevel, opponentMode, aiFaction);
+    if (opponentMode === 'campaign' && campaignRun) {
+      startCampaignFloor(campaignRun);
+    } else {
+      handleStartMatch(deck, difficulty, timeControl, gameMode, bossLevel, opponentMode, aiFaction, storyMission);
+    }
   };
 
   const handleRequestHint = async () => {
@@ -1017,7 +1070,7 @@ export function App() {
     if (
       !selectedSquare ||
       isTargetingAbility ||
-      (opponentMode !== 'local' && gameState.turn !== 'w') ||
+      (gameState.turn !== 'w') ||
       isViewingHistory
     ) {
       return [];
@@ -1034,9 +1087,9 @@ export function App() {
   }, [gameState, isTargetingAbility, inspectedSquare, mindControlPawn, isViewingHistory]);
 
   const mindControlDests = useMemo(() => {
-    if (!isTargetingAbility || !mindControlPawn || isViewingHistory) return [];
-    return getMindControlDestinations(gameState, mindControlPawn);
-  }, [gameState, isTargetingAbility, mindControlPawn, isViewingHistory]);
+    if (!isTargetingAbility || !inspectedSquare || !mindControlPawn || isViewingHistory) return [];
+    return getMindControlDestinations(gameState, mindControlPawn, inspectedSquare);
+  }, [gameState, isTargetingAbility, inspectedSquare, mindControlPawn, isViewingHistory]);
 
   const inspectedPiece = inspectedSquare
     ? gameState.board[inspectedSquare.row][inspectedSquare.col]
@@ -1079,6 +1132,7 @@ export function App() {
       : null;
     const isAbilityMove = Boolean(move.isChronoStep || move.isShapeshift || move.isRefract || move.isHeroicCharge);
     const nextState = executeMove(gameState, move);
+    if (nextState === gameState) return;
     const lowestAttackerValue = getLowestAttackerValue(
       nextState.board,
       move.to.row,
@@ -1087,14 +1141,7 @@ export function App() {
       nextState.hazards
     );
 
-    if (gameState.turn === 'w') {
-      applyWhiteIncrement();
-    } else if (opponentMode === 'local') {
-      const tc = TIME_CONTROLS[timeControl];
-      if (tc.incrementMs > 0) {
-        setBlackClockMs((c) => (c !== null ? c + tc.incrementMs : null));
-      }
-    }
+    applyWhiteIncrement();
     setViewPlyIndex(null);
     setSelectedSquare(null);
     setInspectedSquare(move.to);
@@ -1114,10 +1161,6 @@ export function App() {
       return;
     }
 
-    if (opponentMode === 'local') {
-      return;
-    }
-
     runStockfishTurn(
       nextState,
       isAbilityMove
@@ -1131,81 +1174,96 @@ export function App() {
     );
   };
 
+  const [pinFlash, setPinFlash] = useState<{ squares: Coord[]; state: GameState; id: number } | null>(null);
+
+  const flashPin = (square: Coord) => {
+    const attackers = getPinAttackers(gameState, square);
+    const king = findKing(gameState.board, gameState.turn);
+    if (attackers.length === 0 || !king) return false;
+    soundEngine.playPinBlock();
+    setPinFlash((previous) => ({ squares: [king, ...attackers], state: gameState, id: (previous?.id ?? 0) + 1 }));
+    return true;
+  };
+
+  useEffect(() => {
+    if (!pinFlash) return;
+    const timeout = window.setTimeout(() => setPinFlash(null), 600);
+    return () => window.clearTimeout(timeout);
+  }, [pinFlash]);
+  const pinFeedback = pinFlash?.state === gameState && !isViewingHistory ? pinFlash : null;
+
+  const commitAbility = (nextState: GameState, target: Coord) => {
+    if (nextState === gameState) return;
+    applyWhiteIncrement();
+    setViewPlyIndex(null);
+    setIsTargetingAbility(false);
+    setMindControlPawn(null);
+    setSelectedSquare(null);
+    setBrilliantSquare(null);
+    setAbilityBadgeSq({
+      square: target,
+      kind: gameMode === 'overpowered' ? 'overpowered' : 'ability',
+    });
+    setGameState(nextState);
+    triggerEventAudioAndShake(nextState);
+    runStockfishTurn(nextState);
+  };
+
+  useEffect(() => {
+    if (inSetup || isGameOver || isViewingHistory || viewMode !== '2d') {
+      setPremove(null);
+      setPremoveSource(null);
+      return;
+    }
+    if (isThinking || gameState.turn !== 'w' || pendingPromotion) return;
+    if (premoveSource) setPremoveSource(null);
+    if (!premove) return;
+    setPremove(null);
+    const choices = getLegalMovesForSquare(gameState, premove.from).filter(
+      (move) => move.to.row === premove.to.row && move.to.col === premove.to.col
+    );
+    const next = choices.find((move) => move.promotion === 'q') ?? choices[0];
+    if (next) commitWhiteMove(next);
+  });
+
   const handleSquareClick = (coord: Coord) => {
-    if (isThinking || isGameOver || isViewingHistory) return;
-    if (opponentMode !== 'local' && gameState.turn !== 'w') return;
+    if (isGameOver || isViewingHistory) return;
+    if (isThinking || gameState.turn === 'b') {
+      if (viewMode !== '2d') return;
+      const touched = gameState.board[coord.row][coord.col];
+      if (touched?.color === 'w') {
+        setPremoveSource(coord);
+        setPremove(null);
+      } else if (premoveSource) {
+        setPremove({ from: premoveSource, to: coord });
+        setPremoveSource(null);
+      } else {
+        setPremove(null);
+      }
+      return;
+    }
     setHintMove(null);
 
     const clickedPiece = gameState.board[coord.row][coord.col];
 
     if (isTargetingAbility && inspectedSquare) {
-      if (mindControlPawn) {
-        const validDest = mindControlDests.some(
-          (d) => d.row === coord.row && d.col === coord.col
-        );
-        if (validDest) {
-          const nextState = executeActiveAbility(
-            gameState,
-            inspectedSquare,
-            mindControlPawn,
-            coord
-          );
-          if (gameState.turn === 'w') {
-      applyWhiteIncrement();
-    } else if (opponentMode === 'local') {
-      const tc = TIME_CONTROLS[timeControl];
-      if (tc.incrementMs > 0) {
-        setBlackClockMs((c) => (c !== null ? c + tc.incrementMs : null));
-      }
-    }
-          setViewPlyIndex(null);
-          setIsTargetingAbility(false);
-          setMindControlPawn(null);
-          setSelectedSquare(null);
-          setBrilliantSquare(null);
-          setAbilityBadgeSq({
-            square: coord,
-            kind: gameMode === 'overpowered' ? 'overpowered' : 'ability',
-          });
-          setGameState(nextState);
-          triggerEventAudioAndShake(nextState);
-          runStockfishTurn(nextState);
-          return;
-        }
-      }
-
-      const validTarget = abilityTargets.some(
-        (t) => t.row === coord.row && t.col === coord.col
-      );
-      if (validTarget) {
-        const caster = gameState.board[inspectedSquare.row][inspectedSquare.col];
-        if (caster?.abilityId === 'mind_control') {
-          setMindControlPawn(coord);
-          return;
-        }
-        const nextState = executeActiveAbility(gameState, inspectedSquare, coord);
-        if (gameState.turn === 'w') {
-      applyWhiteIncrement();
-    } else if (opponentMode === 'local') {
-      const tc = TIME_CONTROLS[timeControl];
-      if (tc.incrementMs > 0) {
-        setBlackClockMs((c) => (c !== null ? c + tc.incrementMs : null));
-      }
-    }
-        setViewPlyIndex(null);
-        setIsTargetingAbility(false);
-        setSelectedSquare(null);
-        setBrilliantSquare(null);
-        setAbilityBadgeSq({
-          square: coord,
-          kind: gameMode === 'overpowered' ? 'overpowered' : 'ability',
-        });
-        setGameState(nextState);
-        triggerEventAudioAndShake(nextState);
-        runStockfishTurn(nextState);
+      const matches = (target: Coord) => target.row === coord.row && target.col === coord.col;
+      if (mindControlPawn && mindControlDests.some(matches)) {
+        commitAbility(executeActiveAbility(gameState, inspectedSquare, mindControlPawn, coord), coord);
         return;
       }
 
+      if (abilityTargets.some(matches)) {
+        const caster = gameState.board[inspectedSquare.row][inspectedSquare.col];
+        if (caster?.abilityId === 'mind_control') {
+          setMindControlPawn(coord);
+        } else {
+          commitAbility(executeActiveAbility(gameState, inspectedSquare, coord), coord);
+        }
+        return;
+      }
+
+      flashPin(inspectedSquare);
       setIsTargetingAbility(false);
       setMindControlPawn(null);
     }
@@ -1228,11 +1286,12 @@ export function App() {
       }
     }
 
+    if (selectedSquare && clickedPiece?.color !== gameState.turn) flashPin(selectedSquare);
+
     if (clickedPiece) {
       setInspectedSquare(coord);
-      const selectableColor = opponentMode === 'local' ? gameState.turn : 'w';
-      if (clickedPiece.color === selectableColor) {
-        soundEngine.playSelect(clickedPiece.type);
+      if (clickedPiece.color === 'w') {
+        if (!flashPin(coord)) soundEngine.playSelect(clickedPiece.type);
         setSelectedSquare(coord);
       } else {
         setSelectedSquare(null);
@@ -1260,13 +1319,20 @@ export function App() {
   };
 
   const handlePieceDrop = (from: Coord, to: Coord) => {
-    if (isThinking || gameState.turn !== 'w' || isGameOver || isViewingHistory) return;
+    if (isGameOver || isViewingHistory) return;
+    if ((isThinking || gameState.turn === 'b') && viewMode === '2d') {
+      if (displayBoard[from.row][from.col]?.color === 'w') setPremove({ from, to });
+      return;
+    }
     if (isTargetingAbility) return;
     const movesFrom = getLegalMovesForSquare(gameState, from);
     const matchingMoves = movesFrom.filter(
       (m) => m.to.row === to.row && m.to.col === to.col
     );
-    if (matchingMoves.length === 0) return;
+    if (matchingMoves.length === 0) {
+      flashPin(from);
+      return;
+    }
 
     const promoMoves = matchingMoves.filter((m) => Boolean(m.promotion));
     if (promoMoves.length > 1) {
@@ -1279,10 +1345,18 @@ export function App() {
     commitWhiteMove(matchingMoves[0]);
   };
 
+  const squareClickRef = useRef(handleSquareClick);
+  squareClickRef.current = handleSquareClick;
+  const dispatchSquareClick = useCallback((square: Coord) => squareClickRef.current(square), []);
+
   const handleResign = () => {
     if (isGameOver) return;
     soundEngine.playCheckmate(false);
-    setGameState((gs) => ({ ...gs, status: 'checkmate', winner: 'b' }));
+    matchSessionRef.current += 1;
+    aetherRef.current?.cancelPending();
+    setIsThinking(false);
+    setPhase('IDLE');
+    setGameState((gs) => ({ ...gs, status: 'resigned', winner: 'b' }));
   };
 
   const handleOfferDraw = () => {
@@ -1381,6 +1455,34 @@ export function App() {
     playNext();
   }, [gameState.moveHistory, gameState.boardHistory.length, gameState.checkmateMeta, primaryFaction]);
 
+  const [storyDialogue, setStoryDialogue] = useState<string | null>(null);
+  useEffect(() => {
+    if (!storyMission || inSetup || showVSScreen || isGameOver || isViewingHistory) {
+      setStoryDialogue(null);
+      return;
+    }
+    const last = gameState.moveHistory.at(-1);
+    const line = !last ? storyMission.dialogue[0]
+      : gameState.turn === 'b' && gameState.status === 'check' ? storyMission.dialogue[2]
+      : last.color === 'w' && last.kind === 'capture' && gameState.capturedByWhite.at(-1) !== 'p' ? storyMission.dialogue[1] : null;
+    if (!line) return;
+    setStoryDialogue(line);
+  }, [storyMission, inSetup, showVSScreen, isGameOver, isViewingHistory, gameState.moveHistory, gameState.capturedByWhite, gameState.turn, gameState.status]);
+
+  useEffect(() => {
+    if (!storyDialogue) return;
+    const timer = window.setTimeout(() => setStoryDialogue(null), 3100);
+    return () => window.clearTimeout(timer);
+  }, [storyDialogue]);
+
+  if (inSetup && showStory) {
+    return <>
+      <AtmosphericBackdrop faction={primaryFaction} />
+      <LobbyStage3D faction={primaryFaction} />
+      <StoryCampaign cleared={storyCleared} onBack={() => setShowStory(false)} onStart={startStoryMission} />
+    </>;
+  }
+
   if (inSetup) {
     return (
       <>
@@ -1390,9 +1492,11 @@ export function App() {
           initialTimeControl={timeControl}
           initialGameMode={gameMode}
           initialBossLevel={bossLevel}
-          initialOpponentMode={opponentMode}
           initialAiFaction={aiFaction}
           savedCampaignRun={campaignRun}
+          autoArena={settings.autoArena}
+          onToggleAutoArena={() => setSettings((previous) => ({ ...previous, autoArena: !previous.autoArena }))}
+          onOpenStory={() => setShowStory(true)}
           onContinueCampaign={() => {
             if (!campaignRun) return;
             setInSetup(false);
@@ -1434,6 +1538,8 @@ export function App() {
             pieceType={previewCinematic?.attackerPiece ?? 'q'}
             defenderFaction="classic"
             attackerColor="w"
+            allowSkip={Boolean(previewCinematic)}
+            muted={settings.sfxMuted}
             onComplete={handleCheckmateCinematicComplete}
           />
         )}
@@ -1474,13 +1580,18 @@ export function App() {
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#090d16] text-[#dad8d6] flex flex-col">
       <AtmosphericBackdrop faction={primaryFaction} />
+      {storyMission && storyDialogue && (
+        <div role="status" className="pointer-events-none fixed inset-x-0 top-16 z-30 mx-auto w-fit max-w-[80vw] rounded-xl border border-white/15 bg-slate-950/90 px-4 py-2 text-center text-sm text-slate-100">
+          <strong>{storyMission.enemy}</strong> · {storyDialogue}
+        </div>
+      )}
       {showVSScreen && (
         <VSScreen
           faction={primaryFaction}
           opponentFaction={opponentActualFaction}
           isMixed={deck.mode === 'mixed'}
           gameMode={gameMode}
-          opponentMode={opponentMode}
+          commander={storyMission?.enemy}
           difficulty={difficulty}
           bossLevel={bossLevel}
           onComplete={handleVSComplete}
@@ -1494,9 +1605,10 @@ export function App() {
               displayBoard={displayBoard}
               boardTheme={settings.boardTheme}
               viewMode={viewMode}
-              arenaEnv={arenaEnv}
+              arenaEnv={activeArena}
               cameraPreset={cameraPreset}
               graphicsQuality={settings.graphicsQuality}
+              enableScreenShake={settings.enableScreenShake}
               colorblindMode={settings.colorblindMode}
               resetCameraSignal={resetCameraSignal}
               flipped={flipped}
@@ -1506,15 +1618,19 @@ export function App() {
               abilityTargets={abilityTargets}
               brilliantEdit={brilliantEdit}
               hintMove={hintMove}
-              onSquareClick={handleSquareClick}
+              pinFeedback={pinFeedback}
+              onSquareClick={dispatchSquareClick}
             />
           </div>
           {gamePhase !== 'checkmate_cinematic' && (
           <Studio3DHud
             viewMode={viewMode}
             onChangeViewMode={setViewMode}
-            arenaEnv={arenaEnv}
-            onChangeArenaEnv={setArenaEnv}
+            arenaEnv={activeArena}
+            onChangeArenaEnv={(arena) => {
+              setArenaEnv(arena);
+              setSettings((previous) => ({ ...previous, autoArena: false }));
+            }}
             cameraPreset={cameraPreset}
             onChangeCameraPreset={(p) => {
               setCameraPreset(p);
@@ -1543,8 +1659,7 @@ export function App() {
             sfxMuted={settings.sfxMuted}
             musicMuted={settings.musicMuted}
             opponentName={
-              opponentMode === 'local'
-                ? 'Jugador 2 (Local)'
+              storyMission ? storyMission.enemy
                 : opponentMode === 'campaign' && campaignRun
                 ? `Torre Piso ${campaignRun.currentFloor} · ${
                     TOWER_FLOORS[campaignRun.currentFloor - 1]?.bossName ?? 'Guardián'
@@ -1724,7 +1839,7 @@ export function App() {
       </header>
 
       {/* Full-Viewport 3-Column Arena */}
-      <main className="relative z-10 flex w-full flex-1 min-h-0 flex-col lg:flex-row items-stretch justify-between gap-3 px-4 py-2 overflow-hidden">
+      <main className="relative z-10 flex w-full flex-1 min-h-0 flex-col lg:flex-row items-stretch justify-between gap-3 px-4 py-2 overflow-y-auto lg:overflow-hidden">
         {/* Left Column: La Mente de la IA */}
         <StockfishMindPanel
           gameState={gameState}
@@ -1751,8 +1866,7 @@ export function App() {
           <PlayerBar
             side="b"
             name={
-              opponentMode === 'local'
-                ? 'Jugador 2 (Local)'
+              storyMission ? storyMission.enemy
                 : opponentMode === 'campaign' && campaignRun
                 ? `Torre Piso ${campaignRun.currentFloor} · ${
                     TOWER_FLOORS[campaignRun.currentFloor - 1]?.bossName ?? 'Guardián'
@@ -1863,7 +1977,10 @@ export function App() {
                 abilityBadgeSq={abilityBadgeSq}
                 comicPop={comicPop}
                 shakeTrigger={shakeTrigger}
-                onSquareClick={handleSquareClick}
+                premove={premove}
+                premoveSource={premoveSource}
+                pinFeedback={pinFeedback}
+                onSquareClick={dispatchSquareClick}
                 onPieceDrop={handlePieceDrop}
               />
           </div>
@@ -1926,7 +2043,7 @@ export function App() {
             }
             onToggleSfxMute={handleToggleSfx}
             onToggleMusicMute={handleToggleMusic}
-            onChangeFaction={() => setInSetup(true)}
+            onChangeFaction={() => { setShowStory(Boolean(storyMission)); setInSetup(true); }}
           />
         </div>
       </main>
@@ -1997,7 +2114,9 @@ export function App() {
               : primaryFaction
           }
           attackerColor={previewCinematic ? 'w' : gameState.winner ?? 'w'}
-          onComplete={handleCheckmateCinematicComplete}
+          allowSkip={Boolean(previewCinematic)}
+            muted={settings.sfxMuted}
+            onComplete={handleCheckmateCinematicComplete}
         />
       )}
 
@@ -2015,6 +2134,12 @@ export function App() {
         </div>
       )}
 
+      {storyMission && isGameOver && gamePhase === 'post_game' && checkmateModalReady && (
+        <button className="fixed right-4 top-4 z-[60] rounded-lg bg-[#81b64c] px-4 py-2 font-bold text-slate-950" onClick={() => {
+          setShowStory(true);
+          setInSetup(true);
+        }}>{storyMission.id < STORY_MISSIONS.length && gameState.winner === 'w' ? 'Siguiente misión' : 'Mapa de campaña'}</button>
+      )}
       {isGameOver &&
         gamePhase === 'post_game' &&
         !isReplayingHighlights &&
@@ -2047,7 +2172,7 @@ export function App() {
               : null
           }
           onRematch={handleRematch}
-          onChangeFaction={() => setInSetup(true)}
+          onChangeFaction={() => { setShowStory(Boolean(storyMission)); setInSetup(true); }}
           onPlayHighlights={startHighlightsReplay}
           onReplayCinematic={() => {
             setCheckmateModalReady(false);
@@ -2100,11 +2225,9 @@ export function App() {
             const nextOp = upgradedSlot
               ? { ...campaignRun.overpoweredSlots, [upgradedSlot]: true }
               : campaignRun.overpoweredSlots;
-            const nextBudget =
-              relicId === 'energy_reserve'
-                ? campaignRun.maxBudget + 3
-                : campaignRun.maxBudget;
-            const nextFloor = Math.min(5, campaignRun.currentFloor + 1) as 1 | 2 | 3 | 4 | 5;
+            const nextBudget = campaignRun.maxBudget + (relicId === 'energy_reserve' ? 3 : 0)
+              + (campaignRun.selectedNodeKind === 'elite' ? 1 : 0);
+            const nextFloor = Math.min(TOWER_FLOOR_COUNT, campaignRun.currentFloor + 1) as TowerFloor;
             const nextRun: CampaignRunState = {
               ...campaignRun,
               currentFloor: nextFloor,
@@ -2113,6 +2236,7 @@ export function App() {
               maxBudget: nextBudget,
               deck: updatedDeck ?? campaignRun.deck,
               pendingRelicDraft: false,
+              selectedNodeKind: 'standard',
             };
             saveCampaignRun(nextRun);
             setCampaignRun(nextRun);

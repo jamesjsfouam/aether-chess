@@ -10,13 +10,13 @@
     "optimize:svg": "svgo -rf public/assets/pieces",
     "test:balance": "node scripts/test-balance.mjs",
     "test:ai-endgame": "node scripts/test-ai-endgame.mjs",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:legality": "node scripts/test-check-legality.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@react-three/postprocessing": "^3.2.2",
-    "@supabase/supabase-js": "^2.120.0",
     "@types/canvas-confetti": "^1.9.0",
     "@types/three": "^0.187.0",
     "canvas-confetti": "^1.9.4",

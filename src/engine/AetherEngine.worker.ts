@@ -1,7 +1,8 @@
 import {
   applyRawBoardMove,
   evaluateLaserExposure,
-  getAllLegalMoves,
+  getStrictLegalMoves,
+  projectSearchMove,
   isKingInCheck,
 } from './chessRules';
 import { coordsToSquare, coordsToUci } from './fen';
@@ -97,35 +98,6 @@ function hashState(state: GameState): string {
   return computeZobristHash(state);
 }
 
-function makeChildState(state: GameState, move: LegalMove): GameState {
-  const nextBoard = applyRawBoardMove(state.board, move);
-  const attacker = state.board[move.from.row][move.from.col];
-  const target = state.board[move.to.row][move.to.col];
-
-  // Simulate shield bounce in search so the engine never gifts pieces into active shields
-  if (target && attacker && target.color !== attacker.color) {
-    const hasShield = (target.shieldCharges ?? 0) > 0;
-    const isBlessed = (target.blessedTurns ?? 0) > 0;
-    if (isBlessed) {
-      nextBoard[move.to.row][move.to.col] = { ...target };
-      nextBoard[move.from.row][move.from.col] = { ...attacker };
-    } else if (hasShield) {
-      nextBoard[move.to.row][move.to.col] = {
-        ...target,
-        shieldCharges: (target.shieldCharges ?? 1) - 1,
-      };
-      nextBoard[move.from.row][move.from.col] = { ...attacker };
-    }
-  }
-
-  return {
-    ...state,
-    board: nextBoard,
-    turn: state.turn === 'w' ? 'b' : 'w',
-    enPassantTarget: null,
-  };
-}
-
 function scoreMoveOrder(
   state: GameState,
   move: LegalMove,
@@ -158,7 +130,7 @@ function scoreMoveOrder(
   if (isSparseEndgame) {
     const enemyColor: Color = state.turn === 'w' ? 'b' : 'w';
     const afterBoard = applyRawBoardMove(state.board, move);
-    if (isKingInCheck(afterBoard, enemyColor, state.hazards)) {
+    if (isKingInCheck({ ...state, board: afterBoard }, enemyColor)) {
       score += 120;
     }
   } else if ((move.to.row === 3 || move.to.row === 4) && (move.to.col === 3 || move.to.col === 4)) {
@@ -226,22 +198,27 @@ export function runAetherSearch(req: AetherSearchRequest): AetherSearchResponse 
     const sideSign = state.turn === 'w' ? 1 : -1;
     const standPat = evaluateBoard(state) * sideSign;
     if (qDepth <= 0) return standPat;
-    if (standPat >= beta) return beta;
-    if (alpha < standPat) alpha = standPat;
-
-    const allMoves = getAllLegalMoves(state, state.turn);
-    if (allMoves.length === 0) {
-      return isKingInCheck(state.board, state.turn, state.hazards) ? -(MATE_SCORE - ply) : 0;
+    const checked = isKingInCheck(state, state.turn);
+    if (!checked && !state.pendingBonusMove) {
+      if (standPat >= beta) return beta;
+      if (alpha < standPat) alpha = standPat;
     }
-    const captures = allMoves.filter((m) => {
+
+    const allMoves = getStrictLegalMoves(state);
+    if (allMoves.length === 0) {
+      return isKingInCheck(state, state.turn) ? -(MATE_SCORE - ply) : 0;
+    }
+    const captures = checked || state.pendingBonusMove ? allMoves : allMoves.filter((m) => {
       const target = state.board[m.to.row][m.to.col];
-      return (target !== null && target.type !== 'k') || Boolean(m.promotion);
+      return (target !== null && target.type !== 'k') || Boolean(m.promotion || m.isEnPassant);
     });
     const ordered = orderMoves(state, captures, undefined, undefined, isSparseEndgame);
 
     for (const mv of ordered) {
-      const child = makeChildState(state, mv);
-      const score = -quiescence(child, -beta, -alpha, qDepth - 1, ply + 1);
+      const child = projectSearchMove(state, mv);
+      const score = child.turn === state.turn
+        ? quiescence(child, alpha, beta, qDepth - 1, ply + 1)
+        : -quiescence(child, -beta, -alpha, qDepth - 1, ply + 1);
       if (aborted) return 0;
       if (score >= beta) return beta;
       if (score > alpha) alpha = score;
@@ -277,9 +254,9 @@ export function runAetherSearch(req: AetherSearchRequest): AetherSearchResponse 
       if (alpha >= beta) return cachedScore;
     }
 
-    const moves = getAllLegalMoves(state, state.turn);
+    const moves = getStrictLegalMoves(state);
     if (moves.length === 0) {
-      return isKingInCheck(state.board, state.turn, state.hazards) ? -(MATE_SCORE - ply) : 0;
+      return isKingInCheck(state, state.turn) ? -(MATE_SCORE - ply) : 0;
     }
 
     if (depth <= 0) {
@@ -296,8 +273,10 @@ export function runAetherSearch(req: AetherSearchRequest): AetherSearchResponse 
 
     pathHashes.add(key);
     for (const mv of ordered) {
-      const child = makeChildState(state, mv);
-      const score = -alphaBeta(child, depth - 1, -beta, -alpha, ply + 1, pathHashes);
+      const child = projectSearchMove(state, mv);
+      const score = child.turn === state.turn
+        ? alphaBeta(child, depth - 1, alpha, beta, ply + 1, pathHashes)
+        : -alphaBeta(child, depth - 1, -beta, -alpha, ply + 1, pathHashes);
       if (aborted) {
         pathHashes.delete(key);
         return 0;
@@ -327,7 +306,7 @@ export function runAetherSearch(req: AetherSearchRequest): AetherSearchResponse 
     return bestScore;
   };
 
-  const rootMoves = getAllLegalMoves(rootState, rootState.turn);
+  const rootMoves = getStrictLegalMoves(rootState);
   if (rootMoves.length === 0) {
     return {
       id: req.id,
@@ -392,13 +371,15 @@ export function runAetherSearch(req: AetherSearchRequest): AetherSearchResponse 
     const beta = INF;
     const rootPath = new Set<string>([rootKey]);
     for (const mv of orderedRoot) {
-      const child = makeChildState(rootState, mv);
+      const child = projectSearchMove(rootState, mv);
       const childKey = hashState(child);
       const isRep = gameHistoryHashes.has(childKey);
       const uci = coordsToUci(mv.from, mv.to, mv.promotion);
       const expBonus = req.experienceBonuses?.[uci] ?? 0;
       const rawScore = isRep
         ? drawScoreForRoot
+        : child.turn === rootState.turn
+        ? alphaBeta(child, d - 1, alpha, beta, 1, rootPath)
         : -alphaBeta(child, d - 1, -beta, -alpha, 1, rootPath);
       if (aborted) break;
       const noise =

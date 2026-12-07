@@ -74,7 +74,7 @@ export const FinisherGalleryModal: React.FC<FinisherGalleryModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-md">
-      <div className="hud-panel flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/15 shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-label="Galería de ejecuciones" className="hud-panel flex max-h-[85dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-white/15 shadow-2xl">
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-6 py-4">
           <div className="flex items-center gap-3">
@@ -122,6 +122,7 @@ export const FinisherGalleryModal: React.FC<FinisherGalleryModalProps> = ({
             <button
               type="button"
               onClick={onClose}
+              aria-label="Cerrar galería de ejecuciones"
               className="rounded-xl border border-white/10 bg-white/5 p-2 text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
             >
               <X className="h-4 w-4" />

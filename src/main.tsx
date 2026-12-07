@@ -29,7 +29,7 @@ class ErrorBoundary extends React.Component<
             <p className="mt-2 text-xs text-slate-300 font-mono">{this.state.message}</p>
             <button
               onClick={() => window.location.reload()}
-              className="mt-4 rounded-lg bg-[#81b64c] px-4 py-2 text-xs font-bold text-white hover:bg-[#91c45b] cursor-pointer"
+              className="mt-4 rounded-lg bg-[#81b64c] px-4 py-2 text-xs font-bold text-[#111b0d] hover:bg-[#91c45b] cursor-pointer"
             >
               Recargar Juego
             </button>

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { disposeObjectResources } from './disposeResources';
 import type { ArenaEnvironmentId } from '../../engine/types';
 
 export const ARENA_HDRI_MAP: Record<ArenaEnvironmentId, string> = {
@@ -58,6 +59,7 @@ function attachArenaProp(
       const clone = template.clone();
       clone.position.set(p.x, p.y, p.z);
       if (p.rotY !== undefined) clone.rotation.y = p.rotY;
+      clone.userData.sharedTemplate = true;
       parentGroup.add(clone);
     }
   });
@@ -75,6 +77,14 @@ export interface ArenaEnvironmentContext {
   hemiLight: THREE.HemisphereLight;
 }
 
+export function disposeArenaEnvironment(context: ArenaEnvironmentContext) {
+  context.group.removeFromParent();
+  for (const child of [...context.group.children]) {
+    if (child.userData.sharedTemplate) child.removeFromParent();
+  }
+  disposeObjectResources(context.group, true);
+}
+
 export function buildArenaEnvironment(
   scene: THREE.Scene,
   envId: ArenaEnvironmentId,
@@ -85,15 +95,7 @@ export function buildArenaEnvironment(
   },
   prevCtx?: ArenaEnvironmentContext | null
 ): ArenaEnvironmentContext {
-  if (prevCtx) {
-    scene.remove(prevCtx.group);
-    prevCtx.group.traverse((obj) => {
-      if ((obj as THREE.Mesh).geometry) (obj as THREE.Mesh).geometry.dispose();
-      const mat = (obj as THREE.Mesh).material;
-      if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
-      else if (mat) mat.dispose();
-    });
-  }
+  if (prevCtx) disposeArenaEnvironment(prevCtx);
 
   const group = new THREE.Group();
   group.name = `arena_env_${envId}`;

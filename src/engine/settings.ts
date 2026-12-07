@@ -1,6 +1,8 @@
 import type { BoardThemeId } from './types';
 
 export interface UserSettings {
+  hudVolume: number;
+  autoArena: boolean;
   sfxVolume: number;
   musicVolume: number;
   sfxMuted: boolean;
@@ -18,6 +20,8 @@ export interface UserSettings {
 
 export const DEFAULT_SETTINGS: UserSettings = {
   sfxVolume: 0.8,
+  hudVolume: 0.55,
+  autoArena: false,
   musicVolume: 0.25,
   sfxMuted: false,
   musicMuted: false,

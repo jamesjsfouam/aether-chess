@@ -135,7 +135,7 @@ export const PieceInspector: React.FC<Props> = ({
                   disabled={!canUseActive}
                   className={`flex w-full items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-extrabold uppercase tracking-wider transition ${
                     canUseActive
-                      ? 'bg-[#81b64c] border-b-[3px] border-[#45753c] text-white hover:bg-[#a3d160] cursor-pointer'
+                      ? 'bg-[#81b64c] border-b-[3px] border-[#45753c] text-[#111b0d] hover:bg-[#a3d160] cursor-pointer'
                       : 'bg-[#363430] text-[#75726c] cursor-not-allowed'
                   }`}
                 >

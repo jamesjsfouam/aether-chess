@@ -43,7 +43,7 @@ export const HowToPlayModal: React.FC<Props> = ({ onClose }) => {
                 onClick={() => setTab(t.id)}
                 className={`flex items-center justify-center gap-1.5 rounded-md py-2 px-2 text-xs font-bold transition cursor-pointer ${
                   active
-                    ? 'bg-[#81b64c] border-b-2 border-[#45753c] text-white'
+                    ? 'bg-[#81b64c] border-b-2 border-[#45753c] text-[#111b0d]'
                     : 'bg-[#1e1d1a] text-[#989590] hover:text-white'
                 }`}
               >
@@ -149,7 +149,7 @@ export const HowToPlayModal: React.FC<Props> = ({ onClose }) => {
         <div className="mt-4 flex justify-end">
           <button
             onClick={onClose}
-            className="rounded-md bg-[#81b64c] border-b-[3px] border-[#45753c] px-5 py-2 text-xs font-extrabold uppercase tracking-wider text-white hover:bg-[#a3d160] cursor-pointer"
+            className="rounded-md bg-[#81b64c] border-b-[3px] border-[#45753c] px-5 py-2 text-xs font-extrabold uppercase tracking-wider text-[#111b0d] hover:bg-[#a3d160] cursor-pointer"
           >
             ¡Entendido!
           </button>

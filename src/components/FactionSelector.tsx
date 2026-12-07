@@ -1,47 +1,12 @@
-import React, { useState } from 'react';
-import { motion } from 'framer-motion';
-import {
-  ArrowLeft,
-  ArrowRight,
-  BookOpen,
-  Cpu,
-  Puzzle,
-  Settings,
-  Shield,
-  Swords,
-  Trophy,
-  Users,
-} from 'lucide-react';
+import { useState } from 'react';
+import { ArrowLeft, ArrowRight, BookOpen, Puzzle, Settings, Shield, Swords, Trophy } from 'lucide-react';
 import { ArmyBuilderScreen, type PartialDeckSlots } from './ArmyBuilderScreen';
 import { AtmosphericBackdrop } from './AtmosphericBackdrop';
 import { LobbyStage3D } from './LobbyStage3D';
-import {
-  BlitzClockIcon,
-  BulletClockIcon,
-  FilmReelIcon,
-  OverpoweredSurgeIcon,
-  RapidClockIcon,
-  TowerSpireIcon,
-} from './icons/CustomIcons';
+import { FilmReelIcon, TowerSpireIcon } from './icons/CustomIcons';
 import type { CampaignRunState } from '../engine/campaign';
-import {
-  BOSS_TIERS,
-  DIFFICULTIES,
-  TACTICAL_ENERGY_BUDGET,
-  TIME_CONTROLS,
-  computeDeckMode,
-  getDeckEnergyCost,
-} from '../engine/factions';
-import type {
-  BossLevel,
-  DeckConfig,
-  DifficultyId,
-  FactionId,
-  GameMode,
-  OpponentMode,
-  PieceType,
-  TimeControlId,
-} from '../engine/types';
+import { BOSS_TIERS, DIFFICULTIES, FACTIONS, TACTICAL_ENERGY_BUDGET, TIME_CONTROLS, computeDeckMode, createPresetDeck, getDeckEnergyCost } from '../engine/factions';
+import type { BossLevel, DeckConfig, DifficultyId, FactionId, GameMode, OpponentMode, TimeControlId } from '../engine/types';
 
 interface Props {
   initialDeck: DeckConfig;
@@ -49,449 +14,141 @@ interface Props {
   initialTimeControl: TimeControlId;
   initialGameMode: GameMode;
   initialBossLevel: BossLevel;
-  initialOpponentMode: OpponentMode;
-  initialAiFaction?: FactionId;
-  savedCampaignRun?: CampaignRunState | null;
-  onContinueCampaign?: () => void;
+  initialAiFaction: FactionId;
+  savedCampaignRun: CampaignRunState | null;
+  autoArena: boolean;
+  onToggleAutoArena: () => void;
+  onOpenStory: () => void;
+  onContinueCampaign: () => void;
   onOpenHowToPlay: () => void;
   onOpenSettings: () => void;
-  onOpenFinisherGallery?: () => void;
-  onOpenPuzzles?: () => void;
-  onOpenMastery?: () => void;
-  onStart: (
-    deck: DeckConfig,
-    difficulty: DifficultyId,
-    timeControl: TimeControlId,
-    gameMode: GameMode,
-    bossLevel: BossLevel,
-    opponentMode: OpponentMode,
-    aiFaction?: FactionId
-  ) => void;
+  onOpenFinisherGallery: () => void;
+  onOpenPuzzles: () => void;
+  onOpenMastery: () => void;
+  onStart: (deck: DeckConfig, difficulty: DifficultyId, timeControl: TimeControlId, gameMode: GameMode,
+    bossLevel: BossLevel, opponentMode: OpponentMode, aiFaction: FactionId) => void;
 }
 
-const PIECE_TYPES: PieceType[] = ['p', 'n', 'b', 'r', 'q', 'k'];
+const factions = ['future', 'medieval', 'alien'] as const;
+const fieldClass = 'w-full rounded-lg border border-white/20 bg-[#16181d] px-2.5 py-2 text-sm font-semibold text-slate-100 tabular-nums';
 
-const TIME_GROUPS: { title: string; ids: TimeControlId[] }[] = [
-  { title: 'Bullet', ids: ['bullet_1_0', 'bullet_1_1', 'bullet_2_1'] },
-  { title: 'Blitz', ids: ['blitz_3_0', 'blitz_3_2', 'blitz_5_0'] },
-  { title: 'Rápidas', ids: ['rapid_10_0', 'rapid_15_10', 'unlimited'] },
-];
-
-export const FactionSelector: React.FC<Props> = ({
-  initialDeck,
-  initialDifficulty,
-  initialTimeControl,
-  initialGameMode,
-  initialBossLevel,
-  initialOpponentMode,
-  initialAiFaction = 'classic',
-  savedCampaignRun,
-  onContinueCampaign,
-  onOpenHowToPlay,
-  onOpenSettings,
-  onOpenFinisherGallery,
-  onOpenPuzzles,
-  onOpenMastery,
-  onStart,
-}) => {
-  const [step, setStep] = useState<1 | 2>(1);
-  const [opponentMode, setOpponentMode] = useState<OpponentMode>(initialOpponentMode);
-  const [aiFaction, setAiFaction] = useState<FactionId>(initialAiFaction);
-  const [slots, setSlots] = useState<PartialDeckSlots>({ ...initialDeck.slots });
-  const [backdropFaction, setBackdropFaction] = useState<Exclude<FactionId, 'classic'>>(
-    initialDeck.mode === 'mixed' ? 'future' : initialDeck.mode
-  );
-  const [difficulty, setDifficulty] = useState<DifficultyId>(initialDifficulty);
-  const [timeControl, setTimeControl] = useState<TimeControlId>(initialTimeControl);
-  const [gameMode, setGameMode] = useState<GameMode>(initialGameMode);
-  const [bossLevel, setBossLevel] = useState<BossLevel>(initialBossLevel);
-
-  const isOp = gameMode === 'overpowered';
-  const allSlotsFilled = PIECE_TYPES.every((pt) => slots[pt] !== null);
-  const completeSlots = allSlotsFilled ? (slots as DeckConfig['slots']) : null;
-  const energyCost = completeSlots ? getDeckEnergyCost(completeSlots) : 0;
-  const canStartMatch = Boolean(completeSlots) && (isOp || energyCost <= TACTICAL_ENERGY_BUDGET);
-  const previewFaction = backdropFaction;
-  const factionRadialGradient =
-    previewFaction === 'future'
-      ? 'radial-gradient(circle at 22% 20%, rgba(56, 189, 248, 0.22), transparent 55%), radial-gradient(circle at 80% 78%, rgba(14, 165, 233, 0.16), transparent 50%)'
-      : previewFaction === 'medieval'
-      ? 'radial-gradient(circle at 22% 20%, rgba(245, 158, 11, 0.22), transparent 55%), radial-gradient(circle at 80% 78%, rgba(217, 119, 6, 0.15), transparent 50%)'
-      : 'radial-gradient(circle at 22% 20%, rgba(16, 185, 129, 0.22), transparent 55%), radial-gradient(circle at 80% 78%, rgba(168, 85, 247, 0.18), transparent 50%)';
+export function FactionSelector(props: Props) {
+  const [section, setSection] = useState<'hub' | 'duel' | 'tower' | 'archive'>('hub');
+  const [aiFaction, setAiFaction] = useState(props.initialAiFaction);
+  const [slots, setSlots] = useState<PartialDeckSlots>(props.initialDeck.slots);
+  const [backdrop, setBackdrop] = useState(props.initialDeck.mode === 'mixed' ? 'future' : props.initialDeck.mode);
+  const [difficulty, setDifficulty] = useState(props.initialDifficulty);
+  const [timeControl, setTimeControl] = useState(props.initialTimeControl);
+  const [gameMode, setGameMode] = useState(props.initialGameMode);
+  const [bossLevel, setBossLevel] = useState(props.initialBossLevel);
+  const deck = Object.values(slots).every(Boolean) ? slots as DeckConfig['slots'] : null;
+  const isArchive = section === 'archive';
+  const isTower = section === 'tower';
+  const matchMode = isTower ? 'tactical' : gameMode;
+  const cost = deck ? getDeckEnergyCost(deck) : 0;
+  const canStart = deck && (matchMode === 'overpowered' || cost <= TACTICAL_ENERGY_BUDGET);
+  const cards = [
+    { title: 'Campaña narrativa', text: 'Tres capítulos. Desbloquea tu ejército unidad a unidad.', icon: BookOpen, color: '#38bdf8', art: 'future/wK', select: props.onOpenStory },
+    { title: 'Duelo táctico vs IA', text: 'Elige tu facción, configura el duelo y juega.', icon: Swords, color: '#a3d160', art: 'medieval/wN', select: () => setSection('duel') },
+    { title: 'Ascensión roguelike', text: 'Supera diez pisos y elige reliquias entre combates.', icon: TowerSpireIcon, color: '#f59e0b', art: 'medieval/wR', select: () => setSection('tower') },
+    { title: 'Puzzles tácticos', text: 'Resuelve 60 retos de mate y habilidades.', icon: Puzzle, color: '#38bdf8', art: 'alien/wB', select: props.onOpenPuzzles },
+    { title: 'Armero y archivo', text: 'Inspecciona las unidades, ejecuciones y hazañas.', icon: Shield, color: '#a855f7', art: 'alien/wQ', select: () => setSection('archive') },
+  ];
 
   return (
-    <div
-      className="relative h-screen w-screen text-[#e2e4e9] flex flex-col items-center justify-center p-3 md:p-5 overflow-y-auto overflow-x-hidden"
-      style={{ perspective: '1200px', backgroundImage: factionRadialGradient }}
-    >
-      <AtmosphericBackdrop faction={previewFaction} />
-      <LobbyStage3D faction={previewFaction} />
-      <motion.div
-        key={step}
-        initial={{ opacity: 0, rotateX: 8, y: 18 }}
-        animate={{ opacity: 1, rotateX: 0, y: 0 }}
-        transition={{ duration: 0.35, ease: 'easeOut' }}
-        className="liquid-glass relative z-10 w-full max-w-6xl rounded-2xl p-5 md:p-6 shadow-2xl"
-      >
-        {/* Top Brand + Step Indicator */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
-          <div>
-            <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-              AETHER CHESS <span className="text-[#81b64c]">FACTIONS</span>
-            </h1>
-            <p className="text-xs text-slate-400">
-              {step === 1
-                ? 'Paso 1 de 2 · Modalidad Single-Player y control de tiempo'
-                : 'Paso 2 de 2 · Escuadrón de facción y reglas de combate'}
-            </p>
+    <main className="relative flex min-h-dvh w-full items-center justify-center overflow-hidden p-3 text-slate-100 md:p-6">
+      <AtmosphericBackdrop faction={backdrop} />
+      <LobbyStage3D faction={backdrop} />
+      <section className="relative z-10 flex max-h-[94dvh] w-full max-w-[90rem] flex-col overflow-hidden rounded-3xl border border-white/15 bg-[#0b1019]/80 shadow-2xl backdrop-blur-[24px]">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
+          <div className="flex items-center gap-3">
+            {section !== 'hub' && <button onClick={() => setSection('hub')} aria-label="Volver al menú" className="rounded-lg border border-white/20 p-2 hover:bg-white/10"><ArrowLeft size={19} /></button>}
+            <h1 className="font-display text-2xl font-extrabold tracking-tight text-white md:text-3xl">Aether Chess <span className="text-[#a3d160]">Factions</span></h1>
           </div>
+          <div className="flex gap-2">
+            <button onClick={props.onOpenHowToPlay} aria-label="Cómo jugar" className="rounded-lg border border-white/20 p-2 hover:bg-white/10"><BookOpen size={19} /></button>
+            <button onClick={props.onOpenSettings} aria-label="Ajustes" className="rounded-lg border border-white/20 p-2 hover:bg-white/10"><Settings size={19} /></button>
+          </div>
+        </header>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
-                step === 1 ? 'bg-[#81b64c] text-white' : 'liquid-glass-pill text-slate-400'
-              }`}
-            >
-              1. Tiempo
-            </span>
-            <span
-              className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
-                step === 2 ? 'bg-[#81b64c] text-white' : 'liquid-glass-pill text-slate-400'
-              }`}
-            >
-              2. Facción
-            </span>
-            {onOpenPuzzles && (
-              <button
-                onClick={onOpenPuzzles}
-                title="60 Puzzles Tácticos"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/35 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-bold text-amber-300 hover:bg-amber-500/25 cursor-pointer"
-              >
-                <Puzzle className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Puzzles (60)</span>
-              </button>
-            )}
-            {onOpenMastery && (
-              <button
-                onClick={onOpenMastery}
-                title="Maestría y 36 Hazañas"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-1.5 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
-              >
-                <Trophy className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Hazañas (36)</span>
-              </button>
-            )}
-            {onOpenFinisherGallery && (
-              <button
-                onClick={onOpenFinisherGallery}
-                title="Galería de Ejecuciones"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/35 bg-cyan-500/15 px-2.5 py-1.5 text-[11px] font-bold text-cyan-300 hover:bg-cyan-500/25 cursor-pointer"
-              >
-                <FilmReelIcon className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Ejecuciones (18)</span>
-              </button>
-            )}
-            <button
-              onClick={onOpenHowToPlay}
-              title="Reglas"
-              className="liquid-glass-pill rounded-lg p-2 text-[#a3d160] hover:bg-white/10 cursor-pointer"
-            >
-              <BookOpen className="h-4 w-4" />
-            </button>
-            <button
-              onClick={onOpenSettings}
-              title="Ajustes"
-              className="liquid-glass-pill rounded-lg p-2 text-slate-300 hover:bg-white/10 cursor-pointer"
-            >
-              <Settings className="h-4 w-4" />
-            </button>
-          </div>
+        <div className="min-h-0 overflow-y-auto px-4 py-4 md:px-5">
+          {section === 'hub' ? (
+            <nav aria-label="Modos de juego" className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+              {cards.map(({ title, text, icon: Icon, color, art, select }) => (
+                <button key={title} onClick={select} className="group relative isolate flex min-h-36 flex-col justify-end overflow-hidden rounded-2xl border border-white/15 bg-[#151b26] p-4 text-left shadow-inner transition hover:border-white/45 focus-visible:outline-2 focus-visible:outline-sky-300 lg:min-h-[clamp(14rem,44vh,33rem)]">
+                  <img alt="" src={`/assets/pieces-25d/${art}.png`} className="pointer-events-none absolute -right-7 -top-9 -z-20 h-[115%] w-full select-none object-contain opacity-55 transition group-hover:scale-105 lg:-top-4" />
+                  <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-t from-[#0a0f18] via-[#0a0f18]/85 to-transparent" />
+                  <Icon className="mb-2 h-6 w-6" style={{ color }} />
+                  <span className="text-base font-extrabold leading-tight text-white md:text-lg">{title}</span>
+                  <span className="mt-1 text-sm leading-snug text-slate-200">{text}</span>
+                </button>
+              ))}
+            </nav>
+          ) : (
+            <div className="space-y-3">
+              {isArchive ? (
+                <div className="flex flex-wrap gap-2">
+                  <button className={fieldClass + ' !w-auto'} onClick={props.onOpenFinisherGallery}><FilmReelIcon className="mr-1 inline h-4 w-4" /> Ejecuciones</button>
+                  <button className={fieldClass + ' !w-auto'} onClick={props.onOpenMastery}><Trophy size={16} className="mr-1 inline" /> Hazañas</button>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-end gap-3">
+                  {isTower && props.savedCampaignRun && <button onClick={props.onContinueCampaign} className="rounded-lg border border-amber-300/60 px-3 py-2 text-sm font-bold text-amber-200 tabular-nums">Continuar piso {props.savedCampaignRun.currentFloor}</button>}
+                  {!isTower && <label className="text-xs font-bold text-slate-200">Reglas
+                    <select className={fieldClass} value={gameMode} onChange={(e) => setGameMode(e.target.value as GameMode)}>
+                      <option value="tactical">Táctico</option><option value="overpowered">Overpowered</option>
+                    </select>
+                  </label>}
+                  {!isTower && gameMode === 'overpowered' && <label className="text-xs font-bold text-slate-200">Comandante
+                    <select className={fieldClass} value={bossLevel} onChange={(e) => setBossLevel(e.target.value as BossLevel)}>
+                      {Object.entries(BOSS_TIERS).map(([id, boss]) => <option key={id} value={id}>{boss.label}</option>)}
+                    </select>
+                  </label>}
+                  <button disabled={!canStart} onClick={() => {
+                    if (deck) props.onStart({ mode: computeDeckMode(deck), slots: deck }, difficulty, timeControl, matchMode, bossLevel, isTower ? 'campaign' : 'stockfish', aiFaction);
+                  }} className="ml-auto flex min-h-10 items-center gap-2 rounded-lg bg-[#81b64c] px-4 text-sm font-extrabold text-[#10190c] disabled:opacity-55">
+                    {isTower ? 'Entrar a la torre' : 'Jugar'} <ArrowRight size={18} />
+                  </button>
+                </div>
+              )}
+              <ArmyBuilderScreen allowModelPreview={isArchive} slots={slots} gameMode={matchMode} onChangeSlots={setSlots} onSelectInspectedFaction={setBackdrop} />
+            </div>
+          )}
         </div>
 
-        {/* STEP 1: MODE & TIME CONTROL */}
-        {step === 1 && (
-          <div className="mt-5 space-y-5">
-            {/* Opponent Mode Tabs (100% Single-Player + Local) */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-xl border border-white/10 bg-black/30 p-1.5">
-              <button
-                onClick={() => setOpponentMode('stockfish')}
-                className={`flex items-center justify-center gap-2 rounded-lg py-2.5 text-xs font-extrabold uppercase tracking-wider transition cursor-pointer ${
-                  opponentMode === 'stockfish'
-                    ? 'bg-[#81b64c] border-b-2 border-[#45753c] text-white'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <Cpu className="h-4 w-4" /> Duelo vs IA
-              </button>
-
-              <button
-                onClick={() => {
-                  setOpponentMode('campaign');
-                  setGameMode('tactical');
-                }}
-                className={`flex items-center justify-center gap-1.5 rounded-lg py-2.5 px-2 text-xs font-extrabold uppercase tracking-wider transition cursor-pointer ${
-                  opponentMode === 'campaign'
-                    ? 'bg-amber-500 border-b-2 border-amber-700 text-slate-950'
-                    : 'text-amber-300/85 hover:text-amber-200'
-                }`}
-              >
-                <TowerSpireIcon className="h-4 w-4 shrink-0" />
-                <span className="truncate">Ascensión Roguelike</span>
-              </button>
-
-              <button
-                onClick={() => setOpponentMode('local')}
-                className={`flex items-center justify-center gap-2 rounded-lg py-2.5 text-xs font-extrabold uppercase tracking-wider transition cursor-pointer ${
-                  opponentMode === 'local'
-                    ? 'bg-[#81b64c] border-b-2 border-[#45753c] text-white'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <Users className="h-4 w-4" /> Local 2P
-              </button>
-            </div>
-
-            {opponentMode === 'campaign' && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-400/35 bg-amber-500/10 p-3.5">
-                <div>
-                  <p className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
-                    CAMPAÑA ROGUELIKE: ASCENSO DE LA TORRE
-                  </p>
-                  <p className="mt-0.5 text-xs text-slate-300">
-                    Supera 5 pisos tácticos con reglas especiales, draftea Reliquias tras cada victoria y derrota al Arquitecto Supremo.
-                  </p>
-                </div>
-                {savedCampaignRun && onContinueCampaign && (
-                  <button
-                    type="button"
-                    onClick={onContinueCampaign}
-                    className="rounded-md bg-amber-500 border-b-2 border-amber-700 px-4 py-2 text-xs font-black uppercase tracking-wider text-slate-950 hover:bg-amber-400 cursor-pointer"
-                  >
-                    Continuar Incursión (Piso {savedCampaignRun.currentFloor}/5)
-                  </button>
-                )}
-              </div>
-            )}
-
-            {/* ChessBlox-style Time Control Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              {TIME_GROUPS.map((grp) => {
-                const ClIcon =
-                  grp.title === 'Bullet'
-                    ? BulletClockIcon
-                    : grp.title === 'Blitz'
-                    ? BlitzClockIcon
-                    : RapidClockIcon;
-                return (
-                  <div
-                    key={grp.title}
-                    className="spotlight-card rounded-md border border-[#3c3a37] bg-[#16181d] p-3.5"
-                  >
-                    <div className="mb-2.5 flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#a3d160]">
-                      <ClIcon className="h-4 w-4" /> {grp.title}
-                    </div>
-                    <div className="grid grid-cols-3 gap-2">
-                      {grp.ids.map((tcId) => {
-                        const tc = TIME_CONTROLS[tcId];
-                        const active = timeControl === tcId;
-                        return (
-                          <button
-                            key={tcId}
-                            onClick={() => setTimeControl(tcId)}
-                            className={`rounded-md border py-2.5 px-2 text-center text-xs font-bold tabular-nums transition cursor-pointer ${
-                              active
-                                ? 'border-[#81b64c] bg-[#364427] text-white'
-                                : 'border-[#3c3a37] bg-[#20232a] text-[#c3c0ba] hover:border-[#5a5751]'
-                            }`}
-                          >
-                            {tc.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Compact Stockfish ELO Selector */}
-            {opponentMode === 'stockfish' && (
-              <div className="rounded-md border border-[#3c3a37] bg-[#1e1d1a] p-3.5">
-                <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[#989590]">
-                  Fuerza de Stockfish 19 (en Modo Táctico)
-                </div>
-                <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
-                  {(Object.keys(DIFFICULTIES) as DifficultyId[]).map((d) => {
-                    const cfg = DIFFICULTIES[d];
-                    const active = difficulty === d;
-                    return (
-                      <button
-                        key={d}
-                        onClick={() => setDifficulty(d)}
-                        className={`rounded-md border py-1.5 px-1 text-center transition cursor-pointer ${
-                          active
-                            ? 'border-[#81b64c] bg-[#364427] text-white'
-                            : 'border-[#3c3a37] bg-[#262421] text-[#989590] hover:text-white'
-                        }`}
-                      >
-                        <div className="text-[11px] font-bold">{cfg.label.replace('Nivel ', 'N')}</div>
-                        <div className="text-[9px] tabular-nums opacity-80">
-                          {cfg.eloLabel.replace('ELO ', '')}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* AI / Rival Army Faction Selector (Normal Classic Staunton vs Faction) */}
-            {(opponentMode === 'stockfish' || opponentMode === 'local') && (
-              <div className="rounded-md border border-[#3c3a37] bg-[#1e1d1a] p-3.5">
-                <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[#989590]">
-                  Ejército Rival (Piezas 3D/2D de la IA)
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                  {(
-                    [
-                      { id: 'classic', label: 'Clásico (Normal)' },
-                      { id: 'future', label: 'Futuro' },
-                      { id: 'medieval', label: 'Medieval' },
-                      { id: 'alien', label: 'Alienígena' },
-                    ] as { id: FactionId; label: string }[]
-                  ).map((opt) => {
-                    const active = aiFaction === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setAiFaction(opt.id)}
-                        className={`rounded-md border py-2 px-2 text-center text-[11px] font-bold transition cursor-pointer ${
-                          active
-                            ? 'border-[#81b64c] bg-[#364427] text-white'
-                            : 'border-[#3c3a37] bg-[#262421] text-[#989590] hover:text-white'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            <div className="flex justify-end pt-2">
-              <button
-                onClick={() => setStep(2)}
-                className="inline-flex items-center gap-2 rounded-md bg-[#81b64c] border-b-[3px] border-[#45753c] px-6 py-2.5 text-sm font-extrabold uppercase tracking-wider text-white hover:bg-[#a3d160] cursor-pointer"
-              >
-                Siguiente <ArrowRight className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* STEP 2: FACTION & RULES */}
-        {step === 2 && (
-          <div className="mt-5 space-y-4">
-            {/* Tactical vs Overpowered Switch (hidden in Campaign: always starts Tactical 15E) */}
-            {opponentMode !== 'campaign' && (
-              <div className="flex flex-col sm:flex-row gap-2 rounded-md border border-[#3c3a37] bg-[#1e1d1a] p-1.5">
-                <button
-                  onClick={() => setGameMode('tactical')}
-                  className={`flex flex-1 items-center justify-center gap-2 rounded-md py-2 px-3 text-xs font-bold uppercase tracking-wider transition cursor-pointer ${
-                    !isOp
-                      ? 'bg-[#81b64c] border-b-2 border-[#45753c] text-white'
-                      : 'text-[#989590] hover:text-white'
-                  }`}
-                >
-                  <Shield className="h-4 w-4" /> Táctico (Equilibrado)
-                </button>
-                <button
-                  onClick={() => setGameMode('overpowered')}
-                  className={`flex flex-1 items-center justify-center gap-2 rounded-md py-2 px-3 text-xs font-bold uppercase tracking-wider transition cursor-pointer ${
-                    isOp
-                      ? 'bg-[#c96a2b] border-b-2 border-[#7c3d15] text-white'
-                      : 'text-[#989590] hover:text-amber-300'
-                  }`}
-                >
-                  <OverpoweredSurgeIcon className="h-4 w-4" /> Overpowered (Jefe Final)
-                </button>
-              </div>
-            )}
-
-            {isOp && opponentMode === 'stockfish' && (
-              <div className="grid grid-cols-3 gap-2">
-                {(['boss1', 'boss2', 'boss3'] as BossLevel[]).map((bId) => {
-                  const b = BOSS_TIERS[bId];
-                  const active = bossLevel === bId;
-                  return (
-                    <button
-                      key={bId}
-                      onClick={() => setBossLevel(bId)}
-                      className={`rounded-md border p-2.5 text-left transition cursor-pointer ${
-                        active
-                          ? 'border-[#c96a2b] bg-[#3a2417] text-amber-200'
-                          : 'border-[#3c3a37] bg-[#1e1d1a] text-[#a8a59f] hover:border-[#5a5751]'
-                      }`}
-                    >
-                      <div className="text-xs font-extrabold">{b.label}</div>
-                      <div className="mt-0.5 text-[10px] opacity-85">{b.summary}</div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* PvZ-style Armero Táctico */}
-            <ArmyBuilderScreen
-              slots={slots}
-              gameMode={gameMode}
-              onChangeSlots={setSlots}
-              onSelectInspectedFaction={setBackdropFaction}
-            />
-
-            <div className="flex items-center justify-between pt-1">
-              <button
-                onClick={() => setStep(1)}
-                className="inline-flex items-center gap-2 rounded-md border border-[#3c3a37] bg-[#363430] px-4 py-2.5 text-xs font-bold text-[#dad8d6] hover:bg-[#43413c] cursor-pointer"
-              >
-                <ArrowLeft className="h-4 w-4" /> Atrás
-              </button>
-
-              <button
-                disabled={!canStartMatch}
-                onClick={() => {
-                  if (!completeSlots) return;
-                  onStart(
-                    { mode: computeDeckMode(completeSlots), slots: completeSlots },
-                    difficulty,
-                    timeControl,
-                    gameMode,
-                    bossLevel,
-                    opponentMode,
-                    opponentMode === 'campaign' ? 'classic' : aiFaction
-                  );
-                }}
-                className={`inline-flex items-center gap-2 rounded-md px-8 py-2.5 text-sm font-black uppercase tracking-wider text-white transition active:translate-y-0.5 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${
-                  isOp
-                    ? 'bg-[#c96a2b] border-b-[3px] border-[#7c3d15] hover:bg-[#dc7a38]'
-                    : 'bg-[#81b64c] border-b-[3px] border-[#45753c] hover:bg-[#a3d160]'
-                }`}
-              >
-                <Swords className="h-5 w-5" />{' '}
-                {!allSlotsFilled
-                  ? 'Completa las 6 ranuras'
-                  : !isOp && energyCost > TACTICAL_ENERGY_BUDGET
-                  ? `Excede ${TACTICAL_ENERGY_BUDGET} Energía`
-                  : opponentMode === 'campaign'
-                  ? 'ENTRAR A LA TORRE'
-                  : 'JUGAR'}
-              </button>
-            </div>
-          </div>
-        )}
-      </motion.div>
-    </div>
+        <footer className="grid shrink-0 grid-cols-2 items-end gap-2 border-t border-white/10 bg-[#121620]/90 px-4 py-3 lg:grid-cols-5 lg:gap-4 lg:px-5">
+          <label className="text-xs font-bold text-slate-200">Tu facción
+            <select className={fieldClass} value={deck ? computeDeckMode(deck) : 'mixed'} onChange={(e) => {
+              const faction = e.target.value as typeof factions[number];
+              setSlots(createPresetDeck(faction).slots);
+              setBackdrop(faction);
+            }}>
+              <option value="mixed" disabled>Mazo mixto</option>
+              {factions.map((f) => <option key={f} value={f}>{FACTIONS[f].name}</option>)}
+            </select>
+          </label>
+          <label className="text-xs font-bold text-slate-200">Rival
+            <select className={fieldClass} value={aiFaction} onChange={(e) => setAiFaction(e.target.value as FactionId)}>
+              <option value="classic">Clásico</option>
+              {factions.map((f) => <option key={f} value={f}>{FACTIONS[f].name}</option>)}
+            </select>
+          </label>
+          <label className="text-xs font-bold text-slate-200">Reloj
+            <select className={fieldClass} value={timeControl} onChange={(e) => setTimeControl(e.target.value as TimeControlId)}>
+              {Object.entries(TIME_CONTROLS).map(([id, tc]) => <option key={id} value={id}>{tc.category} · {tc.label}</option>)}
+            </select>
+          </label>
+          <label className="text-xs font-bold text-slate-200">Nivel de IA
+            <select className={fieldClass} value={difficulty} onChange={(e) => setDifficulty(e.target.value as DifficultyId)}>
+              {Object.entries(DIFFICULTIES).map(([id, level]) => <option key={id} value={id}>{level.label} · {level.eloLabel}</option>)}
+            </select>
+          </label>
+          <label className="col-span-2 flex min-h-10 items-center gap-2 rounded-lg border border-white/20 px-3 text-sm font-semibold text-slate-100 lg:col-span-1">
+            <input type="checkbox" checked={props.autoArena} onChange={props.onToggleAutoArena} className="accent-sky-300" />
+            Rotación automática
+          </label>
+        </footer>
+      </section>
+    </main>
   );
-};
+}

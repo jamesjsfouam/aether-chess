@@ -1,3 +1,4 @@
+import { ArmoryModel } from './three/ArmoryModel';
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Trash2 } from 'lucide-react';
@@ -34,6 +35,7 @@ interface Props {
   onChangeSlots: (next: PartialDeckSlots) => void;
   onSelectInspectedFaction?: (f: Exclude<FactionId, 'classic'>) => void;
   maxBudget?: number;
+  allowModelPreview?: boolean;
 }
 
 type FamilyTab = 'all' | 'future' | 'medieval' | 'alien';
@@ -60,7 +62,10 @@ export const ArmyBuilderScreen: React.FC<Props> = ({
   onChangeSlots,
   onSelectInspectedFaction,
   maxBudget = TACTICAL_ENERGY_BUDGET,
+  allowModelPreview = false,
 }) => {
+  const [preview3d, setPreview3d] = useState(false);
+  const [previewBlack, setPreviewBlack] = useState(false);
   const [familyTab, setFamilyTab] = useState<FamilyTab>('all');
   const [inspected, setInspected] = useState<{
     faction: Exclude<FactionId, 'classic'>;
@@ -303,7 +308,7 @@ export const ArmyBuilderScreen: React.FC<Props> = ({
                   onClick={() => setFamilyTab(t.id)}
                   className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider transition cursor-pointer ${
                     active
-                      ? 'bg-[#81b64c] text-white'
+                      ? 'bg-[#81b64c] text-[#111b0d]'
                       : 'bg-[#1e2028] text-[#989590] hover:text-white'
                   }`}
                 >
@@ -405,6 +410,16 @@ export const ArmyBuilderScreen: React.FC<Props> = ({
                 </div>
               </div>
             </div>
+
+            {allowModelPreview && (
+              <div className="mt-3 space-y-2">
+                <div className="flex gap-2">
+                  <button aria-pressed={preview3d} onClick={() => setPreview3d(!preview3d)} className="rounded border border-white/20 px-2 py-1 text-xs font-bold">{preview3d ? 'Ver SVG' : 'Ver modelo 3D'}</button>
+                  {preview3d && <button aria-pressed={previewBlack} onClick={() => setPreviewBlack(!previewBlack)} className="rounded border border-white/20 px-2 py-1 text-xs font-bold">{previewBlack ? 'Ver blanca' : 'Ver negra'}</button>}
+                </div>
+                {preview3d && <ArmoryModel faction={inspected.faction} type={inspected.type} color={previewBlack ? 'b' : 'w'} />}
+              </div>
+            )}
 
             {/* Immersive Lore */}
             <p className="mt-2.5 rounded border border-[#2a2d36] bg-[#1a1c22] p-2.5 text-[11px] italic leading-relaxed text-[#b5b8c2]">
