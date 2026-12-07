@@ -1,27 +1,32 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-function loadEnvKey() {
-  if (process.env.GEMINI_API_KEY) return process.env.GEMINI_API_KEY.trim();
+function loadEnvKeys() {
+  const keys = {
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY?.trim() || '',
+    OPENAI_API_KEY: process.env.OPENAI_API_KEY?.trim() || '',
+  };
   for (const envFile of ['.env.local', '.env']) {
     const p = path.resolve(envFile);
     if (!fs.existsSync(p)) continue;
     const lines = fs.readFileSync(p, 'utf8').split(/\r?\n/);
     for (const line of lines) {
-      const m = line.match(/^\s*GEMINI_API_KEY\s*=\s*(.+?)\s*$/);
-      if (m) return m[1].replace(/^['"]|['"]$/g, '');
+      const gm = line.match(/^\s*GEMINI_API_KEY\s*=\s*(.+?)\s*$/);
+      if (gm && !keys.GEMINI_API_KEY) keys.GEMINI_API_KEY = gm[1].replace(/^['"]|['"]$/g, '');
+      const om = line.match(/^\s*OPENAI_API_KEY\s*=\s*(.+?)\s*$/);
+      if (om && !keys.OPENAI_API_KEY) keys.OPENAI_API_KEY = om[1].replace(/^['"]|['"]$/g, '');
     }
   }
-  return '';
+  return keys;
 }
 
 const targetArg = process.argv[2]?.trim();
 const SHOTS_DIR = targetArg ? path.resolve(targetArg) : path.resolve('qa-audit-v8');
-const API_KEY = loadEnvKey();
+const { GEMINI_API_KEY, OPENAI_API_KEY } = loadEnvKeys();
 
-if (!API_KEY) {
+if (!GEMINI_API_KEY && !OPENAI_API_KEY) {
   console.error(
-    'Missing GEMINI_API_KEY. Set $env:GEMINI_API_KEY="..." or add GEMINI_API_KEY=... to .env.local'
+    'Missing GEMINI_API_KEY / OPENAI_API_KEY. Add them to .env.local or environment variables.'
   );
   process.exit(1);
 }
@@ -61,23 +66,59 @@ for (const f of pngFiles) {
   });
 }
 
-const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${API_KEY}`;
-const res = await fetch(endpoint, {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ contents: [{ parts }] }),
-});
-
-if (!res.ok) {
-  console.error('Gemini API error:', res.status, await res.text());
-  process.exit(1);
+if (GEMINI_API_KEY) {
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`;
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contents: [{ parts }] }),
+  });
+  if (!res.ok) {
+    console.error('Gemini API error:', res.status, await res.text());
+    process.exit(1);
+  }
+  const json = await res.json();
+  const report =
+    json.candidates?.[0]?.content?.parts?.map((p) => p.text).join('\n') ??
+    'Empty response';
+  const outReport = path.join(SHOTS_DIR, 'gemini-audit.md');
+  fs.writeFileSync(outReport, report, 'utf8');
+  console.log('=== GEMINI AUDIT ===\n' + report);
+  console.log(`\nSAVED_GEMINI_AUDIT: ${outReport}`);
 }
 
-const json = await res.json();
-const report =
-  json.candidates?.[0]?.content?.parts?.map((p) => p.text).join('\n') ??
-  'Empty response';
-const outReport = path.join(SHOTS_DIR, 'gemini-audit.md');
-fs.writeFileSync(outReport, report, 'utf8');
-console.log(report);
-console.log(`\nSAVED_GEMINI_AUDIT: ${outReport}`);
+if (OPENAI_API_KEY) {
+  const imageContent = pngFiles.slice(0, 8).map((f) => ({
+    type: 'image_url',
+    image_url: {
+      url: `data:image/png;base64,${fs.readFileSync(path.join(SHOTS_DIR, f)).toString('base64')}`,
+      detail: 'high',
+    },
+  }));
+  const res = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${OPENAI_API_KEY}`,
+    },
+    body: JSON.stringify({
+      model: 'gpt-4.1',
+      messages: [
+        {
+          role: 'user',
+          content: [{ type: 'text', text: parts[0].text }, ...imageContent],
+        },
+      ],
+    }),
+  });
+  if (!res.ok) {
+    console.error('OpenAI/Codex API error:', res.status, await res.text());
+    process.exit(1);
+  }
+  const json = await res.json();
+  const report = json.choices?.[0]?.message?.content ?? 'Empty response';
+  const outReport = path.join(SHOTS_DIR, 'codex-audit.md');
+  fs.writeFileSync(outReport, report, 'utf8');
+  console.log('\n=== CODEX / OPENAI AUDIT ===\n' + report);
+  console.log(`\nSAVED_CODEX_AUDIT: ${outReport}`);
+}

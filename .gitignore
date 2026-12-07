@@ -30,3 +30,6 @@ public/assets/textures/board/
 *.njsproj
 *.sln
 *.sw?
+
+.env
+.env.local
