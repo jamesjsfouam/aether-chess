@@ -101,39 +101,46 @@ export function FactionSelector(props: Props) {
 
   const cards = [
     {
-      title: 'Campaña narrativa',
+      title: 'Campaña',
       subtitle: '3 capítulos · 18 misiones',
       icon: BookOpen,
       accent: '#2B7FFF',
       select: props.onOpenStory,
     },
     {
-      title: 'Duelo táctico vs IA',
+      title: 'Duelo vs IA',
       subtitle: 'Configura reglas y reloj',
       icon: Swords,
       accent: '#C8963E',
       select: () => setSection('duel'),
     },
     {
-      title: 'Ascensión roguelike',
+      title: 'Ascensión',
       subtitle: '10 pisos y reliquias',
       icon: TowerSpireIcon,
       accent: '#C8963E',
       select: () => setSection('tower'),
     },
     {
-      title: 'Puzzles tácticos',
+      title: 'Puzzles',
       subtitle: '60 retos de mate y táctica',
       icon: Puzzle,
       accent: '#94A3B8',
       select: props.onOpenPuzzles,
     },
     {
-      title: 'Armero y archivo',
+      title: 'Armero',
       subtitle: 'Unidades 3D y remates',
       icon: Shield,
       accent: '#1F8A70',
       select: () => setSection('archive'),
+    },
+    {
+      title: 'Ajustes',
+      subtitle: 'Audio, cámara y calidad',
+      icon: Settings,
+      accent: '#94A3B8',
+      select: props.onOpenSettings,
     },
   ];
 
@@ -156,14 +163,14 @@ export function FactionSelector(props: Props) {
       <AtmosphericBackdrop faction={backdrop} />
       <LobbyStage3D faction={backdrop} />
 
-      {/* Left Fixed Rail (300px in Hub; Figma Brand Book A-C / v1.1) */}
+      {/* Left Fixed Rail (280px in Hub; Figma Brand Book A-C / v1.1, z-20 always visible) */}
       <aside
-        className={`relative z-10 flex h-full flex-col border-r border-[#2A2F3A] bg-[#121417]/94 backdrop-blur-md transition-all duration-300 ${
+        className={`relative z-20 flex h-full flex-col border-r border-[#2A2F3A] bg-[#121417]/96 backdrop-blur-md transition-all duration-300 ${
           section === 'archive'
             ? 'w-full max-w-[780px]'
             : section === 'hub'
-            ? 'w-full sm:w-[300px]'
-            : 'w-full sm:w-[360px]'
+            ? 'w-full sm:w-[280px]'
+            : 'w-full sm:w-[340px]'
         }`}
       >
         {/* Solid Brand Plate */}
@@ -432,9 +439,9 @@ export function FactionSelector(props: Props) {
         </footer>
       </aside>
 
-      {/* Top-Right Profile Plate (Figma 06 · Lobby / v1.1) */}
-      <div className="pointer-events-auto fixed top-5 right-6 z-10 hidden items-center gap-3 rounded-[2px] border border-[#2A2F3A] bg-[#121417]/95 px-3.5 py-2 sm:flex">
-        <ACEmblemIcon className="h-5 w-5 text-[#F4F1EA]" />
+      {/* Top-Right Profile Plate (Figma 06 · Lobby / v1.1 — z-20, never clipped) */}
+      <div className="pointer-events-auto fixed top-5 right-6 z-20 flex items-center gap-3 rounded-[2px] border border-[#2A2F3A] bg-[#121417]/96 px-3.5 py-2 whitespace-nowrap">
+        <ACEmblemIcon className="h-5 w-5 shrink-0 text-[#F4F1EA]" />
         <span className="font-mono text-xs tabular-nums text-[#F4F1EA]">
           ALBA_ROOK / 1816
         </span>
@@ -442,7 +449,7 @@ export function FactionSelector(props: Props) {
 
       {/* Bottom-Right Official 3 Faction Plates over Live 3D Diorama */}
       {section === 'hub' && (
-        <div className="pointer-events-auto fixed bottom-6 right-6 z-10 hidden gap-3 xl:flex">
+        <div className="pointer-events-auto fixed bottom-6 right-6 z-20 hidden gap-3 xl:flex">
           {factions.map((f) => {
             const meta = FACTION_BRAND[f];
             const isSelected = activeFactionMode === f || backdrop === f;

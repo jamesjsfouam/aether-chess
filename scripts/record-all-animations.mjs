@@ -112,68 +112,72 @@ const context = await browser.newContext({
 });
 const page = await context.newPage();
 
+const quickMode = versionTag === 'verify-lobby-campaign';
+
 try {
-  // 01-lobby.png
+  // 01-lobby
   await page.goto(URL, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: /Campaña narrativa/i }).waitFor({ state: 'visible', timeout: 20000 });
-  await page.waitForTimeout(3500);
-  await saveShot(page, '01-lobby.png');
+  await page.getByRole('button', { name: /^Campaña/i }).waitFor({ state: 'visible', timeout: 20000 });
+  await page.waitForTimeout(4000);
+  await saveShot(page, quickMode ? '01-lobby-v1.1-fixed.png' : '01-lobby.png');
 
-  // 02-campana.png
-  await page.getByRole('button', { name: /Campaña narrativa/i }).click({ force: true });
+  // 02-campana
+  await page.getByRole('button', { name: /^Campaña/i }).click({ force: true });
   await page.getByTestId('campaign-conduit-map').waitFor({ state: 'visible', timeout: 25000 });
-  await page.waitForTimeout(2500);
-  await saveShot(page, '02-campana.png');
-
-  // 03-hud-3d.png
-  await page.getByRole('button', { name: /Volver/i }).click({ force: true });
-  await page.waitForTimeout(600);
-  await page.getByRole('button', { name: /Iniciar partida/i }).click({ force: true });
-  await page.waitForTimeout(5500);
-  await saveShot(page, '03-hud-3d.png');
-
-  // 04-habilidad-activa.png
-  await clickBoard3DSquare(page, 6, 4);
-  await clickBoard3DSquare(page, 4, 4);
-  await page.waitForTimeout(1400);
-  await clickBoard3DSquare(page, 7, 6);
-  await page.waitForTimeout(500);
-  const activateBtn = page.getByRole('button', { name: /Activar/i });
-  if (await activateBtn.isVisible().catch(() => false)) {
-    await activateBtn.click({ force: true }).catch(() => {});
-    await page.waitForTimeout(350);
-  }
-  await saveShot(page, '04-habilidad-activa.png');
-  await page.waitForTimeout(800);
-
-  // 05-mate-3d.png
-  await page.getByRole('button', { name: /^Menú$/i }).click({ force: true });
-  await page.waitForTimeout(500);
-  await page.getByRole('button', { name: /Armero y archivo/i }).click({ force: true });
-  await page.waitForTimeout(500);
-  await page.getByRole('button', { name: /Ejecuciones/i }).click({ force: true });
-  await page.waitForTimeout(500);
-  await page.getByRole('button', { name: /Probar Cinemática Jaque Mate 3D/i }).click({ force: true });
-  await page.waitForTimeout(1600);
-  await saveShot(page, '05-mate-3d.png');
   await page.waitForTimeout(3000);
+  await saveShot(page, quickMode ? '02-campana-v1.1-figma.png' : '02-campana.png');
 
-  // 06-tablero-2d.png
-  await page.goto(URL, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: /Iniciar partida/i }).waitFor({ state: 'visible', timeout: 20000 });
-  await page.getByRole('button', { name: /Iniciar partida/i }).click({ force: true });
-  await page.waitForTimeout(4500);
-  await page.getByRole('button', { name: /2D Táctico/i }).click({ force: true });
-  await page.waitForTimeout(800);
-  await page.locator('[data-square="e2"]').click();
-  await page.waitForTimeout(180);
-  await page.locator('[data-square="e4"]').click();
-  await page.waitForTimeout(1100);
-  await page.locator('[data-square="f1"]').click();
-  await page.waitForTimeout(180);
-  await page.locator('[data-square="c4"]').click();
-  await page.waitForTimeout(600);
-  await saveShot(page, '06-tablero-2d.png');
+  if (!quickMode) {
+    // 03-hud-3d.png
+    await page.getByRole('button', { name: /Volver/i }).click({ force: true });
+    await page.waitForTimeout(600);
+    await page.getByRole('button', { name: /Iniciar partida/i }).click({ force: true });
+    await page.waitForTimeout(5500);
+    await saveShot(page, '03-hud-3d.png');
+
+    // 04-habilidad-activa.png
+    await clickBoard3DSquare(page, 6, 4);
+    await clickBoard3DSquare(page, 4, 4);
+    await page.waitForTimeout(1400);
+    await clickBoard3DSquare(page, 7, 6);
+    await page.waitForTimeout(500);
+    const activateBtn = page.getByRole('button', { name: /Activar/i });
+    if (await activateBtn.isVisible().catch(() => false)) {
+      await activateBtn.click({ force: true }).catch(() => {});
+      await page.waitForTimeout(350);
+    }
+    await saveShot(page, '04-habilidad-activa.png');
+    await page.waitForTimeout(800);
+
+    // 05-mate-3d.png
+    await page.getByRole('button', { name: /^Menú$/i }).click({ force: true });
+    await page.waitForTimeout(500);
+    await page.getByRole('button', { name: /^Armero/i }).click({ force: true });
+    await page.waitForTimeout(500);
+    await page.getByRole('button', { name: /Ejecuciones/i }).click({ force: true });
+    await page.waitForTimeout(500);
+    await page.getByRole('button', { name: /Probar Cinemática Jaque Mate 3D/i }).click({ force: true });
+    await page.waitForTimeout(1600);
+    await saveShot(page, '05-mate-3d.png');
+    await page.waitForTimeout(3000);
+
+    // 06-tablero-2d.png
+    await page.goto(URL, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: /Iniciar partida/i }).waitFor({ state: 'visible', timeout: 20000 });
+    await page.getByRole('button', { name: /Iniciar partida/i }).click({ force: true });
+    await page.waitForTimeout(4500);
+    await page.getByRole('button', { name: /2D Táctico/i }).click({ force: true });
+    await page.waitForTimeout(800);
+    await page.locator('[data-square="e2"]').click();
+    await page.waitForTimeout(180);
+    await page.locator('[data-square="e4"]').click();
+    await page.waitForTimeout(1100);
+    await page.locator('[data-square="f1"]').click();
+    await page.waitForTimeout(180);
+    await page.locator('[data-square="c4"]').click();
+    await page.waitForTimeout(600);
+    await saveShot(page, '06-tablero-2d.png');
+  }
 } finally {
   await context.close();
   await browser.close();
