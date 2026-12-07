@@ -260,23 +260,6 @@ export function normalizeGlbScene(
   root.position.set(-center.x, -scaledBox.min.y, -center.z);
   wrapper.add(root);
 
-  // Crisp diegetic pedestal ring at y = 0.02 for instant (<0.2s) White vs. Black readability
-  const collarColor = color === 'w' ? '#f8fafc' : '#16202e';
-  const collar = new THREE.Mesh(
-    new THREE.TorusGeometry(0.32, 0.022, 12, 36),
-    new THREE.MeshStandardMaterial({
-      color: collarColor,
-      emissive: color === 'w' ? '#dbeafe' : blackRim[faction],
-      emissiveIntensity: color === 'w' ? 0.22 : 0.25,
-      roughness: 0.22,
-      metalness: color === 'w' ? 0.2 : 0.3,
-    })
-  );
-  collar.name = '__pedestalRing';
-  collar.rotation.x = Math.PI / 2;
-  collar.position.y = 0.02;
-  wrapper.add(collar);
-
   return wrapper;
 }
 

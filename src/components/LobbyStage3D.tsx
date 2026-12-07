@@ -46,6 +46,55 @@ const FACTION_LIGHT_COLORS: Record<Exclude<FactionId, 'classic'>, string> = {
   alien: '#1F8A70',
 };
 
+const StudioArchitecturalColumns: React.FC<{ faction: Exclude<FactionId, 'classic'> }> = ({ faction }) => {
+  const [group, setGroup] = useState<THREE.Group | null>(null);
+  useEffect(() => {
+    let active = true;
+    const urls = [
+      '/assets/models/arenas/horizonte/Column_Astra.gltf',
+      '/assets/models/arenas/valdris/Corner_ExteriorWide_Brick.gltf',
+    ];
+    Promise.all(urls.map((u) => loadCachedGltf(u))).then((scenes) => {
+      if (!active) return;
+      const root = new THREE.Group();
+      const placements: Array<{ idx: number; pos: [number, number, number]; rotY: number; scale: number }> = [
+        { idx: 0, pos: [-5.8, -1.65, -4.6], rotY: 0.4, scale: 1.5 },
+        { idx: 0, pos: [6.8, -1.65, -5.2], rotY: -0.5, scale: 1.65 },
+        { idx: 1, pos: [-4.2, -1.65, -6.8], rotY: 0.25, scale: 1.35 },
+        { idx: 1, pos: [5.4, -1.65, -6.6], rotY: -0.35, scale: 1.35 },
+      ];
+      for (const p of placements) {
+        const src = scenes[p.idx];
+        if (!src) continue;
+        const clone = src.clone(true);
+        clone.position.set(...p.pos);
+        clone.rotation.y = p.rotY;
+        clone.scale.setScalar(p.scale);
+        clone.traverse((child) => {
+          if (child instanceof THREE.Mesh) {
+            child.receiveShadow = true;
+            child.castShadow = true;
+          }
+        });
+        root.add(clone);
+      }
+      setGroup(root);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (!group) return null;
+  return (
+    <group>
+      <primitive object={group} />
+      <pointLight position={[-4.5, 2.2, -4.5]} intensity={1.6} distance={14} color="#C8963E" />
+      <pointLight position={[5.2, 2.5, -4.8]} intensity={1.5} distance={14} color={FACTION_LIGHT_COLORS[faction]} />
+    </group>
+  );
+};
+
 const Studio32PieceBoard: React.FC<{ faction: Exclude<FactionId, 'classic'> }> = ({ faction }) => {
   const boardRef = useRef<THREE.Group | null>(null);
   const tilesRef = useRef<THREE.InstancedMesh | null>(null);
@@ -90,14 +139,40 @@ const Studio32PieceBoard: React.FC<{ faction: Exclude<FactionId, 'classic'> }> =
       <directionalLight position={[6, 10, 5]} intensity={1.85} color="#F4F1EA" />
       <directionalLight position={[-6, 7, -5]} intensity={1.15} color={FACTION_LIGHT_COLORS[faction]} />
 
+      {/* Infinite dark slate floor plane + atmospheric fog */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.65, 0]} receiveShadow>
+        <planeGeometry args={[80, 80]} />
+        <meshStandardMaterial color="#121417" roughness={0.92} metalness={0.1} />
+      </mesh>
+
+      <Suspense fallback={null}>
+        <StudioArchitecturalColumns faction={faction} />
+      </Suspense>
+
       <group ref={boardRef} position={[1.35, -0.85, -1.2]} rotation={[0.24, -0.34, 0]} scale={[0.74, 0.74, 0.74]}>
-        {/* Volcanic stone mineral pedestal */}
+        {/* Stepped volcanic stone mineral pedestal with gilded bevel border */}
         <mesh position={[0, -0.34, 0]} receiveShadow>
           <boxGeometry args={[9.4, 0.56, 9.4]} />
           <meshStandardMaterial
             color="#181b21"
             metalness={0.28}
             roughness={0.52}
+          />
+        </mesh>
+        <mesh position={[0, -0.78, 0]} receiveShadow>
+          <boxGeometry args={[10.4, 0.42, 10.4]} />
+          <meshStandardMaterial
+            color="#121417"
+            metalness={0.22}
+            roughness={0.68}
+          />
+        </mesh>
+        <mesh position={[0, -0.055, 0]}>
+          <boxGeometry args={[9.48, 0.03, 9.48]} />
+          <meshStandardMaterial
+            color="#C8963E"
+            metalness={0.85}
+            roughness={0.28}
           />
         </mesh>
 
@@ -250,13 +325,20 @@ export const LobbyStage3D: React.FC<LobbyStage3DProps> = ({
             gl.toneMappingExposure = 0.88;
           }}
         >
+          <fogExp2 attach="fog" args={['#121417', 0.035]} />
           {mode === 'lobby' ? (
             <Studio32PieceBoard faction={faction} />
           ) : (
             <CampaignTerrain3D faction={faction} chapter={chapter} />
           )}
           <Suspense fallback={null}>
-            <Environment files="/assets/hdri/photo_studio_loft_hall_4k.exr" environmentIntensity={0.62} />
+            <Environment
+              files="/assets/hdri/photo_studio_loft_hall_4k.exr"
+              background
+              backgroundBlurriness={0.25}
+              backgroundIntensity={0.65}
+              environmentIntensity={0.68}
+            />
           </Suspense>
         </Canvas>
       </WebGLBoundary>

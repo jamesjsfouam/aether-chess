@@ -370,12 +370,12 @@ export function FactionSelector(props: Props) {
         </div>
 
         {/* Compact Bottom Configuration Bar + Official Oro Viejo CTA */}
-        <footer className="shrink-0 space-y-2.5 border-t border-[#2A2F3A] bg-[#121417] px-3.5 py-3">
-          <div className="grid grid-cols-2 gap-2">
-            <label className="text-[10px] font-mono uppercase tracking-wider text-[#94A3B8]">
-              Facción
+        <footer className="shrink-0 space-y-2 border-t border-[#2A2F3A] bg-[#121417] px-3.5 py-3">
+          <div className="space-y-1.5">
+            <label className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-wider text-[#94A3B8]">
+              <span className="shrink-0">Facción</span>
               <select
-                className={`${fieldClass} mt-0.5`}
+                className="w-[176px] text-ellipsis rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] px-2 py-1 font-mono text-[11px] text-[#F4F1EA] outline-none focus:border-[#C8963E]"
                 value={activeFactionMode}
                 onChange={(e) => {
                   const faction = e.target.value as (typeof factions)[number];
@@ -394,10 +394,10 @@ export function FactionSelector(props: Props) {
               </select>
             </label>
 
-            <label className="text-[10px] font-mono uppercase tracking-wider text-[#94A3B8]">
-              Rival
+            <label className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-wider text-[#94A3B8]">
+              <span className="shrink-0">Rival</span>
               <select
-                className={`${fieldClass} mt-0.5`}
+                className="w-[176px] text-ellipsis rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] px-2 py-1 font-mono text-[11px] text-[#F4F1EA] outline-none focus:border-[#C8963E]"
                 value={aiFaction}
                 onChange={(e) => setAiFaction(e.target.value as FactionId)}
               >
@@ -410,10 +410,10 @@ export function FactionSelector(props: Props) {
               </select>
             </label>
 
-            <label className="text-[10px] font-mono uppercase tracking-wider text-[#94A3B8]">
-              Nivel IA
+            <label className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-wider text-[#94A3B8]">
+              <span className="shrink-0">Nivel IA</span>
               <select
-                className={`${fieldClass} mt-0.5`}
+                className="w-[176px] text-ellipsis rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] px-2 py-1 font-mono text-[11px] text-[#F4F1EA] outline-none focus:border-[#C8963E]"
                 value={difficulty}
                 onChange={(e) => setDifficulty(e.target.value as DifficultyId)}
               >
@@ -425,10 +425,10 @@ export function FactionSelector(props: Props) {
               </select>
             </label>
 
-            <label className="text-[10px] font-mono uppercase tracking-wider text-[#94A3B8]">
-              Reloj
+            <label className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-wider text-[#94A3B8]">
+              <span className="shrink-0">Reloj</span>
               <select
-                className={`${fieldClass} mt-0.5`}
+                className="w-[176px] text-ellipsis rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] px-2 py-1 font-mono text-[11px] text-[#F4F1EA] outline-none focus:border-[#C8963E]"
                 value={timeControl}
                 onChange={(e) => setTimeControl(e.target.value as TimeControlId)}
               >

@@ -334,22 +334,5 @@ export function create3DPieceGroup(
     }
   }
 
-  // Diegetic pedestal ring at y = 0.02 for instant White vs Black identification
-  const ringColor = color === 'w' ? 0xf8fafc : faction === 'medieval' ? 0xf59e0b : 0xef4444;
-  const ringMesh = new THREE.Mesh(
-    new THREE.TorusGeometry(0.32, 0.022, 10, 32),
-    new THREE.MeshStandardMaterial({
-      color: ringColor,
-      emissive: ringColor,
-      emissiveIntensity: color === 'w' ? 0.55 : 0.85,
-      roughness: 0.22,
-      metalness: color === 'w' ? 0.2 : 0.3,
-    })
-  );
-  ringMesh.name = '__pedestalRing';
-  ringMesh.rotation.x = Math.PI / 2;
-  ringMesh.position.y = 0.02;
-  group.add(ringMesh);
-
   return group;
 }
