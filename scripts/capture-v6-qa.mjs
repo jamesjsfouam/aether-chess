@@ -10,11 +10,6 @@ const BASE_URL = 'http://localhost:5173/';
 
 async function enterTower(page) {
   await page.getByRole('button', { name: /Ascensión/i }).first().click({ force: true, noWaitAfter: true });
-  await page.waitForTimeout(800);
-  const enterBtn = page.getByRole('button', { name: /Entrar a la torre/i }).first();
-  if (await enterBtn.isVisible().catch(() => false)) {
-    await enterBtn.click({ force: true, noWaitAfter: true });
-  }
   await page.waitForTimeout(2600);
 }
 

@@ -99,6 +99,19 @@ export function FactionSelector(props: Props) {
   const activeFactionMode = deck ? computeDeckMode(deck) : 'mixed';
   const tcMeta = TIME_CONTROLS[timeControl];
 
+  const handleLaunchMode = (mode: OpponentMode) => {
+    if (!deck) return;
+    props.onStart(
+      { mode: computeDeckMode(deck), slots: deck },
+      difficulty,
+      timeControl,
+      mode === 'campaign' ? 'tactical' : gameMode,
+      bossLevel,
+      mode,
+      aiFaction
+    );
+  };
+
   const cards = [
     {
       title: 'Campaña',
@@ -109,17 +122,23 @@ export function FactionSelector(props: Props) {
     },
     {
       title: 'Duelo vs IA',
-      subtitle: 'Configura reglas y reloj',
+      subtitle: 'Combate inmediato con tu ejército',
       icon: Swords,
       accent: '#C8963E',
-      select: () => setSection('duel'),
+      select: () => handleLaunchMode('stockfish'),
     },
     {
       title: 'Ascensión',
-      subtitle: '10 pisos y reliquias',
+      subtitle: '8 estratos y perks tácticos',
       icon: TowerSpireIcon,
       accent: '#C8963E',
-      select: () => setSection('tower'),
+      select: () => {
+        if (props.savedCampaignRun) {
+          props.onContinueCampaign();
+        } else {
+          handleLaunchMode('campaign');
+        }
+      },
     },
     {
       title: 'Puzzles',
@@ -337,13 +356,15 @@ export function FactionSelector(props: Props) {
                 </div>
               )}
 
-              <ArmyBuilderScreen
-                allowModelPreview={isArchive}
-                slots={slots}
-                gameMode={matchMode}
-                onChangeSlots={setSlots}
-                onSelectInspectedFaction={setBackdrop}
-              />
+              {isArchive && (
+                <ArmyBuilderScreen
+                  allowModelPreview={isArchive}
+                  slots={slots}
+                  gameMode={matchMode}
+                  onChangeSlots={setSlots}
+                  onSelectInspectedFaction={setBackdrop}
+                />
+              )}
             </div>
           )}
         </div>
