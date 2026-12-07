@@ -65,10 +65,6 @@ function projectBoardSquare1080p(row, col) {
 
 async function recordClip(filename, fn) {
   const target = path.join(OUT_DIR, filename);
-  if (fs.existsSync(target) && fs.statSync(target).size > 100000 && filename !== '05-coronacion-y-jaque-mate-3d-tablero.webm') {
-    console.log(`SKIP_EXISTING: ${target} (${fs.statSync(target).size} bytes)`);
-    return;
-  }
   const browser = await chromium.launch({
     executablePath: BROWSER_EXE,
     headless: true,
@@ -212,26 +208,24 @@ await recordClip('05-coronacion-y-jaque-mate-3d-tablero.webm', async (page) => {
   await page.getByRole('button', { name: /Ejecuciones/i }).click();
   await page.waitForTimeout(450);
 
-  // Future Checkmate
+  // Future Checkmate (on real 3D board, auto-returns to FinisherGalleryModal after 3.5s)
   await page.getByRole('button', { name: /Probar Cinemática Jaque Mate 3D/i }).click();
-  await page.waitForTimeout(3800);
+  await page.waitForTimeout(4200);
 
   // Medieval Checkmate (Queen finisher in FinisherGalleryModal)
-  await page.getByRole('button', { name: /Ejecuciones/i }).click();
-  await page.waitForTimeout(450);
   const modal = page.locator('.fixed.inset-0.z-50');
+  await modal.waitFor({ state: 'visible', timeout: 15000 });
   await modal.locator('div.grid button').nth(10).click();
   await page.waitForTimeout(300);
   await modal.getByRole('button', { name: /Probar Cinemática Jaque Mate 3D/i }).click();
-  await page.waitForTimeout(3800);
+  await page.waitForTimeout(4200);
 
   // Alien Checkmate (Queen finisher in FinisherGalleryModal)
-  await page.getByRole('button', { name: /Ejecuciones/i }).click();
-  await page.waitForTimeout(450);
+  await modal.waitFor({ state: 'visible', timeout: 15000 });
   await modal.locator('div.grid button').nth(16).click();
   await page.waitForTimeout(300);
   await modal.getByRole('button', { name: /Probar Cinemática Jaque Mate 3D/i }).click();
-  await page.waitForTimeout(3800);
+  await page.waitForTimeout(4200);
 });
 
 // 6. 2D Tactical Edits, Check, Promotion & Highlights Replay

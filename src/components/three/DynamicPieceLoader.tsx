@@ -61,64 +61,64 @@ export function createDualPbrMaterial(
   if (color === 'w') {
     if (faction === 'classic') {
       return new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color('#f8fafc'),
-        metalness: 0.24,
-        roughness: 0.28,
-        clearcoat: 0.68,
-        clearcoatRoughness: 0.16,
+        color: new THREE.Color('#e5ebf2'),
+        metalness: 0.22,
+        roughness: 0.34,
+        clearcoat: 0.45,
+        clearcoatRoughness: 0.22,
         bumpMap: maps?.bumpMap ?? null,
         bumpScale: 0.008,
         roughnessMap: maps?.roughnessMap ?? null,
         emissive: new THREE.Color('#000000'),
         emissiveIntensity: 0,
-        envMapIntensity: 1.35,
+        envMapIntensity: 0.92,
       });
     }
     if (faction === 'medieval') {
       return new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color('#f5efe6'),
-        metalness: 0.35,
-        roughness: 0.28,
-        clearcoat: 0.68,
-        clearcoatRoughness: 0.16,
+        color: new THREE.Color('#ebe4d8'),
+        metalness: 0.28,
+        roughness: 0.34,
+        clearcoat: 0.45,
+        clearcoatRoughness: 0.22,
         bumpMap: maps?.bumpMap ?? null,
         bumpScale: 0.012,
         roughnessMap: maps?.roughnessMap ?? null,
-        emissive: new THREE.Color('#451a03'),
-        emissiveIntensity: overpowered ? 0.14 : 0.06,
-        envMapIntensity: 1.35,
+        emissive: new THREE.Color('#000000'),
+        emissiveIntensity: 0,
+        envMapIntensity: 0.92,
       });
     }
     if (faction === 'alien') {
       return new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color('#eefaf6'),
-        metalness: 0.35,
-        roughness: 0.26,
-        clearcoat: 0.9,
-        clearcoatRoughness: 0.12,
-        iridescence: 0.45,
-        iridescenceIOR: 1.35,
+        color: new THREE.Color('#dff0ea'),
+        metalness: 0.28,
+        roughness: 0.32,
+        clearcoat: 0.55,
+        clearcoatRoughness: 0.18,
+        iridescence: 0.32,
+        iridescenceIOR: 1.32,
         bumpMap: maps?.bumpMap ?? null,
         bumpScale: 0.012,
         roughnessMap: maps?.roughnessMap ?? null,
-        emissive: new THREE.Color('#064e3b'),
-        emissiveIntensity: overpowered ? 0.18 : 0.1,
-        envMapIntensity: 1.35,
+        emissive: new THREE.Color('#000000'),
+        emissiveIntensity: 0,
+        envMapIntensity: 0.92,
       });
     }
     return new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color('#f1f5f9'),
-      metalness: 0.35,
-      roughness: 0.28,
-      clearcoat: 0.68,
-      clearcoatRoughness: 0.16,
+      color: new THREE.Color('#e2e8f0'),
+      metalness: 0.28,
+      roughness: 0.34,
+      clearcoat: 0.45,
+      clearcoatRoughness: 0.22,
       map: maps?.map ?? null,
       bumpMap: maps?.bumpMap ?? null,
       bumpScale: 0.01,
       roughnessMap: maps?.roughnessMap ?? null,
-      emissive: new THREE.Color('#082f49'),
-      emissiveIntensity: overpowered ? 0.14 : 0.08,
-      envMapIntensity: 1.35,
+      emissive: new THREE.Color('#000000'),
+      emissiveIntensity: 0,
+      envMapIntensity: 0.92,
     });
   }
 
@@ -267,7 +267,7 @@ export function normalizeGlbScene(
     new THREE.MeshStandardMaterial({
       color: collarColor,
       emissive: color === 'w' ? '#dbeafe' : blackRim[faction],
-      emissiveIntensity: color === 'w' ? 0.42 : 0.25,
+      emissiveIntensity: color === 'w' ? 0.22 : 0.25,
       roughness: 0.22,
       metalness: color === 'w' ? 0.2 : 0.3,
     })

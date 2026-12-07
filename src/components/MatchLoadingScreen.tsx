@@ -109,7 +109,7 @@ export const MatchLoadingScreen: React.FC<Props> = ({
       data-testid="match-loading-screen"
       initial={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: 0.25 }}
+      transition={{ duration: 0.45, ease: 'easeOut' }}
       className="fixed inset-0 z-[70] flex flex-col items-center justify-center bg-[#060911]/96 px-6 text-slate-100 backdrop-blur-2xl"
     >
       <div className="liquid-glass w-full max-w-md rounded-3xl border border-white/15 bg-[#0b1019]/85 p-6 shadow-2xl">

@@ -193,7 +193,21 @@ export function App() {
   const [previewCinematic, setPreviewCinematic] = useState<{
     attackerFaction: FactionId;
     attackerPiece: PieceType;
+    returnToSetup?: boolean;
   } | null>(null);
+  const previewCheckmateMeta = useMemo(
+    () =>
+      previewCinematic
+        ? {
+            deliveringPiece: previewCinematic.attackerPiece,
+            deliveringSquare: { row: 1, col: 4 },
+            defeatedKingSquare: { row: 0, col: 4 },
+            faction: previewCinematic.attackerFaction,
+            overpowered: false,
+          }
+        : null,
+    [previewCinematic]
+  );
   const handledMateSessionRef = useRef<string | null>(null);
   const [settings, setSettings] = useState<UserSettings>(() => loadSettings());
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -395,7 +409,12 @@ export function App() {
 
   const handleCheckmateCinematicComplete = useCallback(() => {
     if (previewCinematic) {
+      const shouldReturn = Boolean(previewCinematic.returnToSetup);
       setPreviewCinematic(null);
+      if (shouldReturn) {
+        setInSetup(true);
+        setIsFinisherGalleryOpen(true);
+      }
       setGamePhase(isGameOver ? 'post_game' : 'playing');
       return;
     }
@@ -1608,7 +1627,10 @@ export function App() {
             onClose={() => setIsFinisherGalleryOpen(false)}
             onTriggerTotemPhase2={() => setShowBossPhase2Banner(true)}
             onTriggerCheckmateCinematic={(f, pt) => {
-              setPreviewCinematic({ attackerFaction: f, attackerPiece: pt });
+              setIsFinisherGalleryOpen(false);
+              setInSetup(false);
+              setViewMode('3d');
+              setPreviewCinematic({ attackerFaction: f, attackerPiece: pt, returnToSetup: true });
               setGamePhase('checkmate_cinematic');
             }}
           />
@@ -1662,17 +1684,19 @@ export function App() {
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#090d16] text-[#dad8d6] flex flex-col">
       <AtmosphericBackdrop faction={primaryFaction} />
-      {isMatchLoading && (
-        <MatchLoadingScreen
-          playerFaction={primaryFaction}
-          opponentFaction={opponentActualFaction}
-          arenaEnv={activeArena}
-          onReady={() => {
-            setIsMatchLoading(false);
-            setShowVSScreen(true);
-          }}
-        />
-      )}
+      <AnimatePresence>
+        {isMatchLoading && (
+          <MatchLoadingScreen
+            playerFaction={primaryFaction}
+            opponentFaction={opponentActualFaction}
+            arenaEnv={activeArena}
+            onReady={() => {
+              setIsMatchLoading(false);
+              setShowVSScreen(true);
+            }}
+          />
+        )}
+      </AnimatePresence>
       {showVSScreen && (
         <VSScreen
           faction={primaryFaction}
@@ -1700,9 +1724,8 @@ export function App() {
               colorblindMode={settings.colorblindMode}
               resetCameraSignal={resetCameraSignal}
               campaignFlyInSignal={campaignFlyInSignal}
-              checkmateCinematicActive={
-                gamePhase === 'checkmate_cinematic' && !previewCinematic
-              }
+              checkmateCinematicActive={gamePhase === 'checkmate_cinematic'}
+              previewCheckmateMeta={previewCheckmateMeta}
               onCheckmateCinematicComplete={handleCheckmateCinematicComplete}
               flipped={flipped}
               isViewingHistory={isViewingHistory}
@@ -2182,7 +2205,9 @@ export function App() {
           onClose={() => setIsFinisherGalleryOpen(false)}
           onTriggerTotemPhase2={() => setShowBossPhase2Banner(true)}
           onTriggerCheckmateCinematic={(f, pt) => {
-            setPreviewCinematic({ attackerFaction: f, attackerPiece: pt });
+            setIsFinisherGalleryOpen(false);
+            setViewMode('3d');
+            setPreviewCinematic({ attackerFaction: f, attackerPiece: pt, returnToSetup: false });
             setGamePhase('checkmate_cinematic');
           }}
         />
@@ -2191,7 +2216,7 @@ export function App() {
       {gamePhase === 'checkmate_cinematic' && (
         <CheckmateExecutionPlayer
           fullscreen
-          hudOnly={viewMode !== '2d' && !previewCinematic}
+          hudOnly={viewMode !== '2d'}
           faction={
             previewCinematic?.attackerFaction ??
             gameState.checkmateMeta?.faction ??

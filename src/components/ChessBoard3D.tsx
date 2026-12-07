@@ -49,6 +49,7 @@ interface Props {
   resetCameraSignal?: number;
   campaignFlyInSignal?: number;
   checkmateCinematicActive?: boolean;
+  previewCheckmateMeta?: GameState['checkmateMeta'] | null;
   onCheckmateCinematicComplete?: () => void;
   flipped?: boolean;
   enableScreenShake?: boolean;
@@ -85,6 +86,7 @@ export const ChessBoard3D = memo(function ChessBoard3D({
   resetCameraSignal = 0,
   campaignFlyInSignal = 0,
   checkmateCinematicActive = false,
+  previewCheckmateMeta = null,
   onCheckmateCinematicComplete,
   flipped = false,
   enableScreenShake = true,
@@ -136,7 +138,11 @@ export const ChessBoard3D = memo(function ChessBoard3D({
   const [brilliantImpactFlash, setBrilliantImpactFlash] = useState(false);
 
   const theme = BOARD_THEMES[boardTheme];
-  const isMate = !isViewingHistory && gameState.status === 'checkmate' && Boolean(gameState.checkmateMeta);
+  const activeCheckmateMeta = previewCheckmateMeta ?? gameState.checkmateMeta;
+  const isMate =
+    !isViewingHistory &&
+    ((gameState.status === 'checkmate' && Boolean(gameState.checkmateMeta)) ||
+      Boolean(previewCheckmateMeta && checkmateCinematicActive));
 
   // Trigger brief high-contrast impact frame + GSAP camera cutscene on Brilliant !!
   useEffect(() => {
@@ -640,11 +646,11 @@ export const ChessBoard3D = memo(function ChessBoard3D({
       return;
     }
 
-    if (isMate && gameState.checkmateMeta) {
-      const kSq = gameState.checkmateMeta.defeatedKingSquare;
+    if (isMate && activeCheckmateMeta) {
+      const kSq = activeCheckmateMeta.defeatedKingSquare;
       const { x, z } = boardToWorld(kSq.row, kSq.col);
       if (checkmateCinematicActive) {
-        const meta = gameState.checkmateMeta;
+        const meta = activeCheckmateMeta;
         const effectiveFaction = meta.faction === 'classic' ? 'future' : meta.faction;
         try {
           void getFinisherSpec(effectiveFaction, meta.deliveringPiece).playAudio();
@@ -687,13 +693,13 @@ export const ChessBoard3D = memo(function ChessBoard3D({
       controls.target.set(0, 0, 0);
       controls.update();
     }
-  }, [viewMode, flipped, brilliantEdit, isMate, checkmateCinematicActive, gameState.status, gameState.checkmateMeta, gameState.turn, displayBoard]);
+  }, [viewMode, flipped, brilliantEdit, isMate, checkmateCinematicActive, gameState.status, activeCheckmateMeta, gameState.turn, displayBoard]);
 
   // 18 Unique On-Board 3D Checkmate Executions (Role x Faction) directly over the real board
   useEffect(() => {
-    if (!checkmateCinematicActive || !gameState.checkmateMeta) return;
+    if (!checkmateCinematicActive || !activeCheckmateMeta) return;
     const scene = sceneRef.current;
-    const meta = gameState.checkmateMeta;
+    const meta = activeCheckmateMeta;
     const { x: kx, z: kz } = boardToWorld(meta.defeatedKingSquare.row, meta.defeatedKingSquare.col);
     const { x: ax, z: az } = boardToWorld(meta.deliveringSquare.row, meta.deliveringSquare.col);
 
@@ -708,6 +714,10 @@ export const ChessBoard3D = memo(function ChessBoard3D({
 
     const attackerPiece = displayBoard[meta.deliveringSquare.row]?.[meta.deliveringSquare.col];
     const attackerMesh = attackerPiece ? pieceMeshesRef.current.get(attackerPiece.id) : undefined;
+    const defeatedKingPiece = displayBoard[meta.defeatedKingSquare.row]?.[meta.defeatedKingSquare.col];
+    const defeatedKingMesh = defeatedKingPiece
+      ? pieceMeshesRef.current.get(defeatedKingPiece.id)
+      : undefined;
     const shards = new ShardExplosionSystem();
 
     const beamGeo = new THREE.CylinderGeometry(0.16, 0.38, 10, 18);
@@ -721,6 +731,26 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     const beam = new THREE.Mesh(beamGeo, beamMat);
     beam.position.set(kx, 5, kz);
     scene?.add(beam);
+
+    // Optional horizontal laser beam from attacker -> king for Bishop / Queen / Future
+    const dx = kx - ax;
+    const dz = kz - az;
+    const dist = Math.max(0.25, Math.hypot(dx, dz));
+    const slashGeo = new THREE.CylinderGeometry(0.055, 0.085, dist, 12);
+    const slashMat = new THREE.MeshBasicMaterial({
+      color: factionColor,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const slashBeam = new THREE.Mesh(slashGeo, slashMat);
+    slashBeam.position.set((ax + kx) * 0.5, 0.55, (az + kz) * 0.5);
+    slashBeam.quaternion.setFromUnitVectors(
+      new THREE.Vector3(0, 1, 0),
+      new THREE.Vector3(dx, 0, dz).normalize()
+    );
+    scene?.add(slashBeam);
 
     const ringGeo = new THREE.TorusGeometry(0.45, 0.045, 12, 32);
     const ringMat = new THREE.MeshBasicMaterial({
@@ -744,17 +774,42 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     const tStrike = window.setTimeout(() => {
       if (attackerMesh) {
         if (meta.deliveringPiece === 'n') {
-          attackerMesh.position.y = 0.85;
+          // Knight: high parabolic leap & slam
+          attackerMesh.position.set((ax + kx) * 0.5, 2.15, (az + kz) * 0.5);
           window.setTimeout(() => {
-            if (attackerMesh) attackerMesh.position.y = 0;
-          }, 260);
-        } else if (meta.deliveringPiece === 'p' || meta.deliveringPiece === 'k') {
-          attackerMesh.position.set((ax + kx) * 0.5, 0.25, (az + kz) * 0.5);
+            if (attackerMesh) attackerMesh.position.set(ax, 0, az);
+          }, 420);
+        } else if (meta.deliveringPiece === 'b') {
+          // Bishop: precision prism beam lock
+          slashMat.opacity = 0.92;
+          attackerMesh.rotation.y += Math.PI;
+        } else if (meta.deliveringPiece === 'r') {
+          // Rook: heavy siege ram + screen tremor
+          attackerMesh.position.set((ax + kx) * 0.6, 0.04, (az + kz) * 0.6);
+          shakeRef.current = Math.max(shakeRef.current, 0.22);
+          window.setTimeout(() => {
+            if (attackerMesh) attackerMesh.position.set(ax, 0, az);
+          }, 420);
+        } else if (meta.deliveringPiece === 'q') {
+          // Queen: sovereign elevation + prism/nova beam
+          attackerMesh.position.set(ax, 0.85, az);
+          attackerMesh.rotation.y += Math.PI * 1.5;
+          slashMat.opacity = 0.85;
+          window.setTimeout(() => {
+            if (attackerMesh) attackerMesh.position.set(ax, 0, az);
+          }, 520);
+        } else if (meta.deliveringPiece === 'p') {
+          // Pawn: swift forward lunge + vertical ascendance
+          attackerMesh.position.set((ax + kx) * 0.55, 0.45, (az + kz) * 0.55);
           window.setTimeout(() => {
             if (attackerMesh) attackerMesh.position.set(ax, 0, az);
           }, 360);
         } else {
-          attackerMesh.rotation.y += Math.PI * 0.75;
+          // King: sovereign command shockwave
+          attackerMesh.position.set(ax, 0.35, az);
+          window.setTimeout(() => {
+            if (attackerMesh) attackerMesh.position.set(ax, 0, az);
+          }, 360);
         }
       }
       beamMat.opacity = 0.88;
@@ -764,16 +819,33 @@ export const ChessBoard3D = memo(function ChessBoard3D({
 
     const tImpact = window.setTimeout(() => {
       triggerBulletTimeImpact(1400);
+      shakeRef.current = Math.max(shakeRef.current, 0.32);
       if (scene) {
         shards.spawnExplosion(scene, kx, kz, factionColor, pieceMeshesRef.current);
         decalSystemRef.current?.spawnDecal(scene, kx, kz, factionColor);
         shardRaf = requestAnimationFrame(tickShards);
       }
+      // Faction-specific Defeated King destruction/dissolution
+      if (defeatedKingMesh) {
+        if (meta.faction === 'future') {
+          defeatedKingMesh.scale.setScalar(0.18);
+          defeatedKingMesh.rotation.y += Math.PI * 0.7;
+        } else if (meta.faction === 'alien') {
+          defeatedKingMesh.scale.set(1.25, 0.12, 1.25);
+        } else {
+          defeatedKingMesh.rotation.z = Math.PI / 2;
+          defeatedKingMesh.position.y = 0.24;
+        }
+      }
       ring.scale.set(4.5, 4.5, 1);
       beamMat.opacity = 0.35;
+      slashMat.opacity = 0.15;
     }, 1250);
 
     const tDone = window.setTimeout(() => {
+      if (defeatedKingMesh) {
+        defeatedKingMesh.scale.setScalar(1);
+      }
       onCheckmateCinematicComplete?.();
     }, 3500);
 
@@ -783,14 +855,20 @@ export const ChessBoard3D = memo(function ChessBoard3D({
       window.clearTimeout(tDone);
       if (shardRaf) cancelAnimationFrame(shardRaf);
       if (scene) shards.dispose(scene);
+      if (defeatedKingMesh) {
+        defeatedKingMesh.scale.setScalar(1);
+      }
       scene?.remove(beam);
+      scene?.remove(slashBeam);
       scene?.remove(ring);
       beamGeo.dispose();
       beamMat.dispose();
+      slashGeo.dispose();
+      slashMat.dispose();
       ringGeo.dispose();
       ringMat.dispose();
     };
-  }, [checkmateCinematicActive, gameState.checkmateMeta, displayBoard, onCheckmateCinematicComplete]);
+  }, [checkmateCinematicActive, activeCheckmateMeta, displayBoard, onCheckmateCinematicComplete]);
 
   // Boss Phase 2 Critical Arena Lighting
   useEffect(() => {
@@ -870,6 +948,41 @@ export const ChessBoard3D = memo(function ChessBoard3D({
             warp: actionEvent?.type === 'warp_jump' && actionEvent.from?.row === previous.row &&
               actionEvent.from.col === previous.col && p.type === 'n' && p.faction === 'future',
           });
+          if (action?.kind === 'promotion' && action.to?.row === r && action.to?.col === c) {
+            controller.ability('blessing', p.faction, { x, z }, { x, z }, [{ x, z }]);
+            const pColor = p.faction === 'future' ? 0x38bdf8 : p.faction === 'medieval' ? 0xf59e0b : p.faction === 'alien' ? 0x10b981 : 0xfbbf24;
+            const beamG = new THREE.CylinderGeometry(0.14, 0.34, 6.5, 16, 1, true);
+            const beamM = new THREE.MeshBasicMaterial({ color: pColor, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, depthWrite: false });
+            const pBeam = new THREE.Mesh(beamG, beamM);
+            pBeam.position.set(x, 3.25, z);
+            scene.add(pBeam);
+            const ringG = new THREE.TorusGeometry(0.46, 0.03, 10, 28);
+            const ringM = new THREE.MeshBasicMaterial({ color: pColor, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+            const pRing = new THREE.Mesh(ringG, ringM);
+            pRing.rotation.x = Math.PI / 2;
+            pRing.position.set(x, 0.35, z);
+            scene.add(pRing);
+            const startTs = performance.now();
+            const tickPromo = (now: number) => {
+              const t = Math.min(1, (now - startTs) / 900);
+              pBeam.scale.set(1 - t * 0.5, 1, 1 - t * 0.5);
+              beamM.opacity = 0.78 * (1 - t);
+              pRing.position.y = 0.35 + t * 1.4;
+              pRing.rotation.z = t * Math.PI * 3;
+              ringM.opacity = 0.85 * (1 - t);
+              if (t < 1) {
+                requestAnimationFrame(tickPromo);
+              } else {
+                scene.remove(pBeam);
+                scene.remove(pRing);
+                beamG.dispose();
+                beamM.dispose();
+                ringG.dispose();
+                ringM.dispose();
+              }
+            };
+            requestAnimationFrame(tickPromo);
+          }
         } else if (!controller.isMoving(mesh)) {
           mesh.position.set(x, 0, z);
         }

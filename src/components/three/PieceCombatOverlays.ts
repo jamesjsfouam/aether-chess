@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { sharedGeometry } from './disposeResources';
 import type { Piece } from '../../engine/types';
 
-const sharedHexGeo = new THREE.IcosahedronGeometry(0.46, 1);
+const sharedHexGeo = new THREE.IcosahedronGeometry(0.36, 1);
 const sharedStatusGeo = new THREE.RingGeometry(0.36, 0.43, 28);
 
 sharedGeometry.add(sharedHexGeo);
@@ -48,27 +48,29 @@ export function syncPieceCombatOverlays(
       const shellMat = new THREE.MeshPhysicalMaterial({
         color: (piece.blessedTurns ?? 0) > 0 ? '#fbbf24' : '#38bdf8',
         emissive: (piece.blessedTurns ?? 0) > 0 ? '#f59e0b' : '#0ea5e9',
-        emissiveIntensity: 0.45,
+        emissiveIntensity: 0.25,
         transparent: true,
-        opacity: 0.16,
-        roughness: 0.1,
+        opacity: 0.13,
+        roughness: 0.15,
         metalness: 0.1,
         depthWrite: false,
       });
       const shell = new THREE.Mesh(sharedHexGeo, shellMat);
       shell.name = '__hexShell';
-      shell.position.y = 0.48;
+      shell.position.y = 0.42;
+      shell.scale.set(1, 1.05, 1);
       shieldGroup.add(shell);
 
       const wireMat = new THREE.MeshBasicMaterial({
         color: (piece.blessedTurns ?? 0) > 0 ? '#fde68a' : '#7dd3fc',
         wireframe: true,
         transparent: true,
-        opacity: 0.42,
+        opacity: 0.22,
       });
       const wire = new THREE.Mesh(sharedHexGeo, wireMat);
       wire.name = '__hexWire';
-      wire.position.y = 0.48;
+      wire.position.y = 0.42;
+      wire.scale.set(1, 1.05, 1);
       shieldGroup.add(wire);
 
       mesh.add(shieldGroup);
