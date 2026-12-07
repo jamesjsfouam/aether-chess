@@ -133,16 +133,27 @@ function TowerMonolithScene({
         const anchorX = (ndc.x * 0.5 + 0.5) * size.width;
         const anchorY = (-ndc.y * 0.5 + 0.5) * size.height;
 
-        const labelOffsetX = side === 'right' ? 112 : -112;
+        const labelOffsetX = side === 'right' ? 112 : -290;
         return {
           floor: f.floor,
           anchorX,
           anchorY,
-          x: Math.max(24, Math.min(size.width - 260, anchorX + labelOffsetX)),
+          x: Math.max(24, Math.min(size.width - 280, anchorX + labelOffsetX)),
           y: Math.max(76, Math.min(size.height - 96, anchorY - 18)),
           side,
         };
       });
+      // Enforce non-overlapping vertical separation (>= 58px) per side
+      for (const sideKey of ['left', 'right'] as const) {
+        const sideNodes = projected
+          .filter((n) => n.side === sideKey)
+          .sort((a, b) => a.y - b.y);
+        for (let i = 1; i < sideNodes.length; i++) {
+          if (sideNodes[i].y - sideNodes[i - 1].y < 58) {
+            sideNodes[i].y = sideNodes[i - 1].y + 58;
+          }
+        }
+      }
       onProjectedUpdate(projected);
     }
   });
