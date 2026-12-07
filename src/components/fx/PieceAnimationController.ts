@@ -1,6 +1,7 @@
 import gsap from 'gsap';
 import * as THREE from 'three';
 import { disposeDynamicPieceGroup } from '../three/DynamicPieceLoader';
+import { getOrCreateVFXPool } from '../../three/VFXPrewarmer';
 import type { FactionId, PieceType, VFXEventType } from '../../engine/types';
 
 interface BoardPoint {
@@ -62,10 +63,16 @@ export class PieceAnimationController {
 
   private readonly scene: THREE.Scene;
   private readonly cameraShake: (intensity: number) => void;
+  private readonly cameraZoomOut?: (factor: number) => void;
 
-  constructor(scene: THREE.Scene, cameraShake: (intensity: number) => void) {
+  constructor(
+    scene: THREE.Scene,
+    cameraShake: (intensity: number) => void,
+    cameraZoomOut?: (factor: number) => void
+  ) {
     this.scene = scene;
     this.cameraShake = cameraShake;
+    this.cameraZoomOut = cameraZoomOut;
   }
 
   isMoving(mesh: THREE.Group) {
@@ -173,15 +180,102 @@ export class PieceAnimationController {
 
   move({ mesh, type, faction, from, to, capture, castle, warp }: PieceMove) {
     this.stop(mesh);
+    const dx = to.x - from.x;
+    const dz = to.z - from.z;
+    const color = COLORS[faction];
+
+    if (castle) {
+      // 3-Phase Synchronized 950ms Castling (O-O / O-O-O) without King/Rook collision
+      const castleDuration = 0.95;
+      const pool = getOrCreateVFXPool(this.scene);
+      const startRing = pool.acquireRing();
+      const endRing = pool.acquireRing();
+      if (startRing) {
+        (startRing.material as THREE.MeshBasicMaterial).color.setHex(color);
+        startRing.position.set(from.x, 0.04, from.z);
+        startRing.visible = true;
+      }
+      if (endRing) {
+        (endRing.material as THREE.MeshBasicMaterial).color.setHex(color);
+        endRing.position.set(to.x, 0.04, to.z);
+        endRing.visible = true;
+      }
+
+      if (type === 'k') {
+        this.cameraZoomOut?.(0.12);
+        this.royalAura(mesh, color, castleDuration);
+      }
+      if (type === 'r') {
+        this.motionTrail(
+          (t) => {
+            const p = Math.max(0, Math.min(1, (t - 0.21) / 0.58));
+            return new THREE.Vector3(
+              from.x + dx * p,
+              Math.sin(p * Math.PI) * 0.85 + 0.27,
+              from.z + dz * p
+            );
+          },
+          color,
+          false,
+          castleDuration
+        );
+      }
+
+      mesh.position.set(from.x, 0, from.z);
+      const progress = { t: 0 };
+      let settled = false;
+      const tween = gsap.to(progress, {
+        t: 1,
+        duration: castleDuration,
+        ease: 'none',
+        onUpdate: () => {
+          const t = progress.t;
+          if (t < 0.21) {
+            // Phase 1 (0-200ms): Square pulse preparation
+            const p1 = t / 0.21;
+            const pulse = 0.85 + Math.sin(p1 * Math.PI) * 0.35;
+            if (startRing) startRing.scale.setScalar(pulse);
+            if (endRing) endRing.scale.setScalar(pulse);
+          } else if (t <= 0.79) {
+            // Phase 2 (200-750ms): King glides at y=0; Rook arcs cleanly overhead at y=0.85
+            const p2 = (t - 0.21) / 0.58;
+            const eased = gsap.parseEase('power2.inOut')(p2);
+            const lift = type === 'r' ? Math.sin(p2 * Math.PI) * 0.85 : 0;
+            mesh.position.set(from.x + dx * eased, lift, from.z + dz * eased);
+            if (type === 'k' && Math.floor(p2 * 8) !== Math.floor((p2 - 0.02) * 8)) {
+              this.particles(mesh.position, faction, 'trail', 2);
+            }
+          } else {
+            // Phase 3 (750-950ms): Damped landing & camera restore
+            const p3 = (t - 0.79) / 0.21;
+            const bounce = Math.sin(p3 * Math.PI) * 0.04 * (1 - p3);
+            mesh.position.set(to.x, bounce, to.z);
+            if (!settled) {
+              settled = true;
+              if (type === 'k') this.cameraZoomOut?.(0);
+              this.cameraShake(0.035);
+            }
+          }
+        },
+        onComplete: () => {
+          this.movement.delete(mesh);
+          mesh.position.set(to.x, 0, to.z);
+          mesh.rotation.set(0, 0, 0);
+          mesh.scale.setScalar(1);
+          if (startRing) pool.releaseRing(startRing);
+          if (endRing) pool.releaseRing(endRing);
+        },
+      });
+      this.movement.set(mesh, tween);
+      return;
+    }
+
     const profile = PROFILES[type];
     const duration = castle ? PROFILES.k.duration : warp ? 0.48 : profile.duration;
     const ease = gsap.parseEase(castle ? 'sine.inOut'
       : faction === 'medieval' && (type === 'p' || type === 'r') ? 'power3.inOut'
       : profile.ease);
-    const dx = to.x - from.x;
-    const dz = to.z - from.z;
     const distance = Math.hypot(dx, dz) || 1;
-    const color = COLORS[faction];
     const phaseShift = faction === 'future' && (Math.max(Math.abs(dx), Math.abs(dz)) >= 4 || type === 'n') && !warp;
     const anticipation = type === 'p' ? 0.08 / duration : type === 'r' ? 0.12 : 0;
     const pointAt = (t: number, target: THREE.Vector3) => {
@@ -414,38 +508,6 @@ export class PieceAnimationController {
     }
   }
 
-  private shield(at: BoardPoint, color: number) {
-    const group = new THREE.Group();
-    group.position.set(at.x, 0.08, at.z);
-    const geometry = new THREE.RingGeometry(0.141, 0.156, 6);
-    const material = glow(color, 0.72);
-    const up = new THREE.Vector3(0, 0, 1);
-    for (const [latitude, count] of [[0.19, 12], [0.56, 11], [0.94, 8], [1.29, 4], [Math.PI / 2, 1]]) {
-      for (let i = 0; i < count; i++) {
-        const angle = (i + latitude) / count * 2 * Math.PI;
-        const normal = new THREE.Vector3(Math.cos(angle) * Math.cos(latitude), Math.sin(latitude), Math.sin(angle) * Math.cos(latitude));
-        const cell = new THREE.Mesh(geometry, material);
-        cell.position.copy(normal).multiplyScalar(0.56);
-        cell.quaternion.setFromUnitVectors(up, normal);
-        group.add(cell);
-      }
-    }
-    const magicTex = getKenneyTexture('magic_05.png') ?? getKenneyTexture('circle_05.png');
-    if (magicTex) {
-      const sealGeo = new THREE.PlaneGeometry(1.15, 1.15);
-      const sealMat = new THREE.MeshBasicMaterial({ map: magicTex, color, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
-      const seal = new THREE.Mesh(sealGeo, sealMat);
-      seal.rotation.x = -Math.PI / 2;
-      seal.position.y = 0.02;
-      group.add(seal);
-    }
-    this.effect(group, 0.64, (t) => {
-      group.scale.setScalar(0.68 + Math.min(t * 2, 0.42));
-      group.rotation.y = t * 1.4;
-      material.opacity = 0.8 * Math.sin(Math.PI * t ** 0.65);
-    }, () => { geometry.dispose(); material.dispose(); });
-  }
-
   private singularity(at: BoardPoint, color: number, affected: BoardPoint[]) {
     const group = new THREE.Group();
     group.position.set(at.x, 0.55, at.z);
@@ -523,14 +585,125 @@ export class PieceAnimationController {
     this.shockwaveRing(to, color, 0.85, 0.06);
   }
 
+  private holographicScanner(at: BoardPoint, color: number) {
+    const coneGeo = new THREE.ConeGeometry(0.95, 1.15, 24, 1, true);
+    const coneMat = glow(color, 0.28);
+    const cone = new THREE.Mesh(coneGeo, coneMat);
+    cone.position.set(at.x, 0.62, at.z);
+    cone.rotation.x = Math.PI;
+    this.surface(cone, 0.72, (t) => {
+      cone.rotation.y = t * Math.PI * 3;
+      coneMat.opacity = 0.28 * Math.sin(Math.PI * t);
+    });
+  }
+
+  private geodesicAegisDome(at: BoardPoint, color: number) {
+    const pool = getOrCreateVFXPool(this.scene);
+    const dome = pool.acquireDome();
+    if (!dome) return;
+    const mat = dome.material as THREE.MeshBasicMaterial;
+    mat.color.setHex(color);
+    mat.opacity = 0.22;
+    dome.position.set(at.x, 0.45, at.z);
+    dome.visible = true;
+    const progress = { t: 0 };
+    gsap.to(progress, {
+      t: 1,
+      duration: 0.78,
+      ease: 'power2.out',
+      onUpdate: () => {
+        dome.rotation.y = progress.t * 1.4;
+        dome.scale.setScalar(0.75 + Math.sin(progress.t * Math.PI) * 0.45);
+        mat.opacity = 0.22 * (1 - progress.t * 0.6);
+      },
+      onComplete: () => pool.releaseDome(dome),
+    });
+  }
+
+  private empToroidalWave(at: BoardPoint, color: number) {
+    const pool = getOrCreateVFXPool(this.scene);
+    const ring = pool.acquireRing();
+    if (!ring) return;
+    const mat = ring.material as THREE.MeshBasicMaterial;
+    mat.color.setHex(color);
+    ring.position.set(at.x, 0.14, at.z);
+    ring.visible = true;
+    const progress = { t: 0 };
+    gsap.to(progress, {
+      t: 1,
+      duration: 0.85,
+      ease: 'power2.out',
+      onUpdate: () => {
+        ring.scale.setScalar(1 + progress.t * 11);
+        mat.opacity = 0.85 * (1 - progress.t);
+      },
+      onComplete: () => pool.releaseRing(ring),
+    });
+  }
+
+  private heraldicShieldWall(at: BoardPoint, color: number) {
+    const shieldGeo = new THREE.CylinderGeometry(0.55, 0.45, 0.72, 16, 1, true, -Math.PI * 0.35, Math.PI * 0.7);
+    const shieldMat = glow(color, 0.42);
+    const wall = new THREE.Mesh(shieldGeo, shieldMat);
+    wall.position.set(at.x, 0.38, at.z);
+    this.surface(wall, 0.75, (t) => {
+      wall.scale.setScalar(0.85 + Math.sin(t * Math.PI) * 0.2);
+      shieldMat.opacity = 0.42 * Math.sin(Math.PI * t);
+    });
+  }
+
+  private chitinSpinesRing(at: BoardPoint, color: number) {
+    const group = new THREE.Group();
+    group.position.set(at.x, 0, at.z);
+    const spineGeo = new THREE.ConeGeometry(0.06, 0.56, 6);
+    const spineMat = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.5, roughness: 0.35 });
+    const spines: THREE.Mesh[] = [];
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const m = new THREE.Mesh(spineGeo, spineMat);
+      m.position.set(Math.cos(a) * 0.38, -0.25, Math.sin(a) * 0.38);
+      m.rotation.z = -Math.cos(a) * 0.45;
+      m.rotation.x = Math.sin(a) * 0.45;
+      group.add(m);
+      spines.push(m);
+    }
+    this.effect(group, 0.7, (t) => {
+      const lift = Math.sin(t * Math.PI) * 0.45;
+      for (const s of spines) s.position.y = -0.2 + lift;
+    }, () => { spineGeo.dispose(); spineMat.dispose(); });
+  }
+
+  private hiveNeuralVeins(from: BoardPoint, affected: BoardPoint[], color: number) {
+    for (const target of affected.slice(0, 6)) {
+      this.synapticArc(from, target, color);
+    }
+  }
+
+  private acidSwarmProjectiles(from: BoardPoint, affected: BoardPoint[], color: number) {
+    const targets = affected.length ? affected.slice(0, 5) : [from];
+    targets.forEach((to, idx) => {
+      const orbGeo = new THREE.SphereGeometry(0.09, 10, 10);
+      const orbMat = glow(color, 0.92);
+      const orb = new THREE.Mesh(orbGeo, orbMat);
+      this.surface(orb, 0.52, (t) => {
+        orb.position.set(
+          from.x + (to.x - from.x) * t,
+          0.45 + Math.sin(t * Math.PI) * 1.15,
+          from.z + (to.z - from.z) * t
+        );
+      }, idx * 0.08);
+    });
+  }
+
   ability(type: VFXEventType, faction: FactionId, from: BoardPoint | undefined, to: BoardPoint, affected: BoardPoint[]) {
     const color = faction === 'alien' ? VIOLET : COLORS[faction];
+    const origin = from ?? to;
     switch (type) {
       case 'orbital_laser':
       case 'laser_fire':
       case 'laser_lock':
       case 'prism_refract': {
-        const tex = getKenneyTexture('crosshair-001.png') ?? getKenneyTexture('circle_05.png');
+        const tex = getKenneyTexture('circle_05.png');
         if (tex) {
           const reticleGeo = new THREE.PlaneGeometry(0.92, 0.92);
           const reticleMat = new THREE.MeshBasicMaterial({ map: tex, color, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -551,7 +724,7 @@ export class PieceAnimationController {
         } else if (from) {
           this.beam(from, to, color, type === 'laser_lock');
         } else {
-          this.shockwaveRing(to, color, 1.1, 0);
+          this.holographicScanner(to, color);
         }
         break;
       }
@@ -562,33 +735,50 @@ export class PieceAnimationController {
         }
         this.portal(to, color, true);
         this.particles(new THREE.Vector3(to.x, 0.25, to.z), 'future', 'capture', 18, undefined, 0.15);
-        this.shockwaveRing(to, color, 0.95, 0.15);
         break;
       case 'shield_bounce':
       case 'blessing':
-        if (faction === 'medieval') this.risingPillars(to, color);
-        for (const square of affected.length ? affected : [to]) this.shield(square, color);
+        if (faction === 'future') {
+          for (const sq of affected.length ? affected : [to]) this.geodesicAegisDome(sq, color);
+        } else if (faction === 'medieval') {
+          this.heraldicShieldWall(to, color);
+          this.risingPillars(to, color);
+        } else {
+          this.chitinSpinesRing(to, COLORS.alien);
+        }
         break;
       case 'singularity_pulse':
-        this.singularity(to, COLORS.future, affected);
+        if (faction === 'future') {
+          this.singularity(to, COLORS.future, affected);
+        } else if (faction === 'medieval') {
+          this.radiantSlash(origin, COLORS.medieval, affected);
+        } else {
+          this.acidSwarmProjectiles(origin, affected, COLORS.alien);
+        }
         break;
       case 'dragon_breath':
-        this.radiantSlash(from ?? to, COLORS.medieval, affected);
+        this.radiantSlash(origin, COLORS.medieval, affected);
         break;
       case 'call_to_arms':
-        this.risingPillars(to, color);
-        this.shockwaveRing(to, color, 0.88);
+        if (faction === 'future') {
+          this.empToroidalWave(to, COLORS.future);
+        } else if (faction === 'medieval') {
+          this.risingPillars(to, COLORS.medieval);
+          this.hiveNeuralVeins(to, affected, COLORS.medieval);
+        } else {
+          this.hiveNeuralVeins(to, affected, COLORS.alien);
+        }
         break;
       case 'parasite_mutation':
       case 'mind_control':
         if (from) this.synapticArc(from, to, VIOLET);
-        else this.shockwaveRing(to, COLORS.alien, 0.82);
+        else this.particles(new THREE.Vector3(to.x, 0.18, to.z), 'alien', 'capture', 16);
         break;
       case 'spore_egg_plant':
       case 'spore_egg_hatch':
       case 'spore_egg_major_hatch':
-        this.particles(new THREE.Vector3(to.x, 0.12, to.z), 'alien', 'capture', 14);
-        this.shockwaveRing(to, COLORS.alien, 0.78);
+        this.chitinSpinesRing(to, COLORS.alien);
+        this.particles(new THREE.Vector3(to.x, 0.15, to.z), 'alien', 'capture', 18);
         break;
     }
   }

@@ -36,6 +36,7 @@ import { BoardCombatDecals } from './fx/BoardCombatDecals';
 import { getFinisherSpec } from './fx/CheckmateFinishersMatrix';
 import { resetBulletTime, triggerBulletTimeImpact } from './fx/InGameExecutionDirector';
 import { PieceAnimationController } from './fx/PieceAnimationController';
+import { getOrCreateVFXPool } from '../three/VFXPrewarmer';
 import { ShardExplosionSystem } from './fx/ShardExplosionSystem';
 
 interface Props {
@@ -201,9 +202,20 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
-    animations.current = new PieceAnimationController(scene, (intensity) => {
-      if (shakeEnabled.current) shakeRef.current = Math.max(shakeRef.current, intensity);
-    });
+    const pool = getOrCreateVFXPool(scene, renderer, camera);
+    animations.current = new PieceAnimationController(
+      scene,
+      (intensity) => {
+        if (shakeEnabled.current) shakeRef.current = Math.max(shakeRef.current, intensity);
+      },
+      (zoomOutFactor) => {
+        if (!controlsRef.current) return;
+        const targetDist = 11.4 * (1 + zoomOutFactor);
+        const dir = camera.position.clone().sub(controlsRef.current.target).normalize();
+        camera.position.copy(controlsRef.current.target).addScaledVector(dir, targetDist);
+      }
+    );
+    void pool;
     decalSystemRef.current = new BoardCombatDecals();
 
     const controls = new OrbitControls(camera, renderer.domElement);

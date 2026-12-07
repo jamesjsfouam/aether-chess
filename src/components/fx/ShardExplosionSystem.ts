@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { getOrCreateVFXPool } from '../../three/VFXPrewarmer';
+import type { FactionId } from '../../engine/types';
 
 interface ShardItem {
   mesh: THREE.Mesh;
@@ -9,18 +11,65 @@ interface ShardItem {
   vry: number;
   life: number;
   isDust: boolean;
-}
-
-interface FlashLightItem {
-  light: THREE.PointLight;
-  life: number;
+  pooled?: boolean;
+  faction?: FactionId;
 }
 
 export class ShardExplosionSystem {
   private shards: ShardItem[] = [];
-  private lights: FlashLightItem[] = [];
   private readonly shardGeo = new THREE.OctahedronGeometry(0.09, 0);
   private readonly dustGeo = new THREE.SphereGeometry(0.06, 6, 6);
+
+  /**
+   * Bursts 32 pre-warmed pooled fragments on King destruction (zero runtime shader compilation).
+   */
+  public spawnPooledKingDestruction(
+    scene: THREE.Scene,
+    x: number,
+    z: number,
+    faction: FactionId
+  ): void {
+    const pool = getOrCreateVFXPool(scene);
+    const primary =
+      faction === 'future'
+        ? 0x2b7fff
+        : faction === 'medieval'
+        ? 0xc8963e
+        : 0x1f8a70;
+    const secondary = faction === 'alien' ? 0x6d4c9f : primary;
+
+    pool.fragments.forEach((frag, i) => {
+      const mat = frag.mesh.material as THREE.MeshStandardMaterial;
+      const col = i % 3 === 0 ? secondary : primary;
+      mat.color.setHex(col);
+      mat.emissive.setHex(col);
+      frag.mesh.position.set(x, 0.42 + (i % 4) * 0.14, z);
+      frag.mesh.rotation.set(0, 0, 0);
+      frag.mesh.scale.setScalar(faction === 'alien' ? 1.15 : 1.0);
+      frag.mesh.visible = true;
+      frag.active = true;
+
+      const angle = (i / pool.fragments.length) * Math.PI * 2 + (i % 5) * 0.12;
+      const speed = 0.055 + (i % 7) * 0.014;
+      const vy =
+        faction === 'future'
+          ? 0.08 + (i % 5) * 0.025
+          : 0.1 + (i % 6) * 0.022;
+
+      this.shards.push({
+        mesh: frag.mesh,
+        vx: Math.cos(angle) * speed,
+        vy,
+        vz: Math.sin(angle) * speed,
+        vrx: ((i % 2 === 0 ? 1 : -1) * (0.14 + (i % 4) * 0.05)),
+        vry: ((i % 3 === 0 ? 1 : -1) * (0.18 + (i % 3) * 0.05)),
+        life: 1,
+        isDust: false,
+        pooled: true,
+        faction,
+      });
+    });
+  }
 
   public spawnExplosion(
     scene: THREE.Scene,
@@ -29,131 +78,67 @@ export class ShardExplosionSystem {
     colorHex: number,
     pieceMeshes?: Map<string, THREE.Group>
   ): void {
-    // 16 angled shards
-    for (let i = 0; i < 16; i++) {
-      const mat = new THREE.MeshStandardMaterial({
-        color: colorHex,
-        emissive: colorHex,
-        emissiveIntensity: 1.4,
-        metalness: 0.65,
-        roughness: 0.25,
-        transparent: true,
-        opacity: 1,
-      });
-      const mesh = new THREE.Mesh(this.shardGeo, mat);
-      mesh.position.set(x, 0.38, z);
-      scene.add(mesh);
-      const angle = (i / 16) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
-      const speed = 0.07 + Math.random() * 0.11;
-      this.shards.push({
-        mesh,
-        vx: Math.cos(angle) * speed,
-        vy: 0.11 + Math.random() * 0.14,
-        vz: Math.sin(angle) * speed,
-        vrx: (Math.random() - 0.5) * 0.35,
-        vry: (Math.random() - 0.5) * 0.35,
-        life: 1,
-        isDust: false,
-      });
-    }
+    const faction: FactionId =
+      colorHex === 0x2b7fff || colorHex === 0x38bdf8
+        ? 'future'
+        : colorHex === 0xc8963e || colorHex === 0xf59e0b
+        ? 'medieval'
+        : 'alien';
+    this.spawnPooledKingDestruction(scene, x, z, faction);
 
-    // 8 rising dust motes
-    for (let i = 0; i < 8; i++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color: colorHex,
-        transparent: true,
-        opacity: 0.55,
-      });
-      const mesh = new THREE.Mesh(this.dustGeo, mat);
-      mesh.position.set(x + (Math.random() - 0.5) * 0.5, 0.2, z + (Math.random() - 0.5) * 0.5);
-      scene.add(mesh);
-      this.shards.push({
-        mesh,
-        vx: (Math.random() - 0.5) * 0.025,
-        vy: 0.02 + Math.random() * 0.03,
-        vz: (Math.random() - 0.5) * 0.025,
-        vrx: 0,
-        vry: 0,
-        life: 1,
-        isDust: true,
-      });
-    }
-
-    // Transient flash PointLight
-    const flash = new THREE.PointLight(colorHex, 5.5, 5.0, 2);
-    flash.position.set(x, 0.85, z);
-    scene.add(flash);
-    this.lights.push({ light: flash, life: 1 });
-
-    // Subtle radial deflection nudge on neighboring pieces
     if (pieceMeshes) {
       for (const m of pieceMeshes.values()) {
         const dx = m.position.x - x;
         const dz = m.position.z - z;
         const dist = Math.hypot(dx, dz);
-        if (dist > 0.1 && dist < 1.65) {
-          m.rotation.z = (dx / dist) * 0.09;
-          m.rotation.x = -(dz / dist) * 0.09;
+        if (dist > 0.1 && dist < 2.2) {
+          m.position.x += (dx / dist) * 0.04;
+          m.position.z += (dz / dist) * 0.04;
         }
       }
     }
   }
 
-  public update(scene: THREE.Scene): void {
-    const nextShards: ShardItem[] = [];
-    for (const s of this.shards) {
+  public update(_scene?: THREE.Scene): void {
+    for (let i = this.shards.length - 1; i >= 0; i--) {
+      const s = this.shards[i];
       s.mesh.position.x += s.vx;
       s.mesh.position.y += s.vy;
       s.mesh.position.z += s.vz;
-      if (!s.isDust) {
-        s.vy -= 0.013;
-        if (s.mesh.position.y < 0.04) {
-          s.mesh.position.y = 0.04;
-          s.vy *= -0.38;
+      s.mesh.rotation.x += s.vrx;
+      s.mesh.rotation.y += s.vry;
+
+      if (s.faction === 'future') {
+        // Cobalt voxels ascend and disintegrate
+        s.vy += 0.002;
+      } else {
+        // Gravity + bounce on board squares
+        s.vy -= 0.0085;
+        if (s.mesh.position.y <= 0.06 && s.vy < 0) {
+          s.mesh.position.y = 0.06;
+          s.vy *= -0.42;
           s.vx *= 0.82;
           s.vz *= 0.82;
         }
-        s.mesh.rotation.x += s.vrx;
-        s.mesh.rotation.y += s.vry;
-      } else {
-        s.mesh.scale.multiplyScalar(1.015);
       }
 
-      s.life -= s.isDust ? 0.022 : 0.017;
-      if (s.life > 0) {
-        (s.mesh.material as THREE.Material & { opacity: number }).opacity = Math.max(0, s.life * (s.isDust ? 0.5 : 1));
-        nextShards.push(s);
-      } else {
-        scene.remove(s.mesh);
-        (s.mesh.material as THREE.Material).dispose();
+      s.life -= 0.018;
+      s.mesh.scale.setScalar(Math.max(0.05, s.life));
+      if (s.life <= 0) {
+        if (s.pooled) {
+          s.mesh.visible = false;
+        } else {
+          s.mesh.removeFromParent();
+          (s.mesh.material as THREE.Material).dispose();
+        }
+        this.shards.splice(i, 1);
       }
     }
-    this.shards = nextShards;
-
-    const nextLights: FlashLightItem[] = [];
-    for (const fl of this.lights) {
-      fl.life -= 0.065;
-      if (fl.life > 0) {
-        fl.light.intensity = 5.5 * fl.life;
-        nextLights.push(fl);
-      } else {
-        scene.remove(fl.light);
-      }
-    }
-    this.lights = nextLights;
   }
 
-  public dispose(scene: THREE.Scene): void {
-    for (const s of this.shards) {
-      scene.remove(s.mesh);
-      (s.mesh.material as THREE.Material).dispose();
-    }
-    for (const fl of this.lights) {
-      scene.remove(fl.light);
-    }
-    this.shards = [];
-    this.lights = [];
+  public dispose(_scene?: THREE.Scene): void {
     this.shardGeo.dispose();
     this.dustGeo.dispose();
+    this.shards = [];
   }
 }
