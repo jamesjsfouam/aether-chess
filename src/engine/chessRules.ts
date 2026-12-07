@@ -1679,11 +1679,10 @@ function applyMoveEffects(state: GameState, move: LegalMove): GameState {
 
   if (target?.type === 'k') return state;
 
-  // Shield bounce applies to Medieval shields and Future Phase Shield
+  // Shield bounce applies symmetrically to any piece with active shieldCharges
   if (
-    attacker.color === 'b' &&
     target &&
-    target.color === 'w' &&
+    target.color !== attacker.color &&
     (target.shieldCharges ?? 0) > 0
   ) {
     target.shieldCharges = (target.shieldCharges ?? 1) - 1;
@@ -1694,20 +1693,20 @@ function applyMoveEffects(state: GameState, move: LegalMove): GameState {
     next.lastEvent = {
       id: nextUid('vfx'),
       type: 'shield_bounce',
-      faction: 'medieval',
+      faction: target.faction === 'classic' ? 'medieval' : target.faction,
       from: move.from,
       to: move.to,
     };
     next.moveHistory.push({
       id: nextUid('mv'),
       turnNumber: next.fullmoveNumber,
-      color: 'b',
-      notation: `${coordsToSquare(move.from)}×${coordsToSquare(move.to)} (Escudo)`,
+      color: attacker.color,
+      notation: `${coordsToSquare(move.from)}×${coordsToSquare(move.to)} [ESCUDO]`,
       pieceType: attacker.type,
       from: move.from,
       to: move.to,
       kind: 'shield_bounce',
-      faction: 'classic',
+      faction: attacker.faction,
       details: `Escudo bloqueó la captura (${target.shieldCharges} carga(s) restante(s)).`,
     });
     return next;

@@ -21,7 +21,9 @@ import { HowToPlayModal } from './components/HowToPlayModal';
 import { PromotionModal } from './components/PromotionModal';
 import { RelicDraftModal } from './components/RelicDraftModal';
 import { SettingsModal } from './components/SettingsModal';
-import { TowerMapScreen } from './components/TowerMapScreen';
+import { AscensionTowerView } from './components/AscensionTowerView';
+import { toV6Faction } from './config/balanceConfig';
+import type { TowerRunState } from './game/perksEngine';
 import { VSScreen } from './components/VSScreen';
 import { CheckmateOverlay } from './components/fx/CheckmateOverlay';
 import { CheckmateExecutionPlayer } from './components/fx/CheckmateExecutionPlayer';
@@ -1612,29 +1614,45 @@ export function App() {
   }
 
   if (inTowerMap && campaignRun) {
+    const towerRunState: TowerRunState = {
+      seed: 'AC-904',
+      currentFloor: Math.min(8, Math.max(1, campaignRun.currentFloor)) as TowerRunState['currentFloor'],
+      clearedFloors: campaignRun.clearedFloors,
+      faction: toV6Faction(primaryFaction),
+      activePerks: {
+        egida_vanguardia: 1,
+        bastion_mamposteria: 2,
+        inercia_tactica: 2,
+      },
+      survivingRoster: {
+        pawn: 5,
+        knight: 1,
+        bishop: 2,
+        rook: 2,
+        queen: 1,
+        king: 1,
+      },
+      rerollsRemaining: 1,
+    };
     return (
-      <>
-        <AtmosphericBackdrop faction={primaryFaction} />
-        <TowerMapScreen
-          run={campaignRun}
-          onSelectNodeKind={(kind) => {
-            const updated: CampaignRunState = { ...campaignRun, selectedNodeKind: kind };
-            setCampaignRun(updated);
-            saveCampaignRun(updated);
-          }}
-          onStartFloor={() => startCampaignFloor(campaignRun)}
-          onAbandonRun={() => {
-            clearCampaignRun();
-            setCampaignRun(null);
-            setInTowerMap(false);
-            setInSetup(true);
-          }}
-          onBackToLobby={() => {
-            setInTowerMap(false);
-            setInSetup(true);
-          }}
-        />
-      </>
+      <AscensionTowerView
+        run={towerRunState}
+        initialShowPerkDraft={
+          typeof window !== 'undefined' &&
+          new URLSearchParams(window.location.search).get('qaPerks') === '1'
+        }
+        onStartFloor={() => startCampaignFloor(campaignRun)}
+        onAbandonRun={() => {
+          clearCampaignRun();
+          setCampaignRun(null);
+          setInTowerMap(false);
+          setInSetup(true);
+        }}
+        onBackToLobby={() => {
+          setInTowerMap(false);
+          setInSetup(true);
+        }}
+      />
     );
   }
 
