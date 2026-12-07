@@ -31,6 +31,7 @@ import { PuzzleModal } from './components/PuzzleModal';
 import { Studio3DHud } from './components/three/Studio3DHud';
 import { unlockAchievement } from './engine/achievements';
 import { FactionSelector } from './components/FactionSelector';
+import { MatchLoadingScreen } from './components/MatchLoadingScreen';
 import { HowToPlayModal } from './components/HowToPlayModal';
 import { PlayerBar } from './components/PlayerBar';
 import { PromotionModal } from './components/PromotionModal';
@@ -130,6 +131,7 @@ export function App() {
   const campaignStatsRecordedRef = useRef<number>(0);
   const learnedMatchSessionRef = useRef<number>(0);
   const [showVSScreen, setShowVSScreen] = useState(false);
+  const [isMatchLoading, setIsMatchLoading] = useState(false);
   const [opponentMode, setOpponentMode] = useState<OpponentMode>('stockfish');
   const [viewMode, setViewMode] = useState<BoardViewMode>(() => {
     try {
@@ -275,6 +277,13 @@ export function App() {
     }
   }, [storyMission, storyCleared, gameState.winner]);
 
+
+  useEffect(() => {
+    soundEngine.startLobbyMusic();
+    return () => {
+      soundEngine.stopPhonkEditGroove();
+    };
+  }, []);
 
   useEffect(() => {
     if (inSetup) return;
@@ -981,7 +990,12 @@ export function App() {
     setSfLatencyMs(null);
     setInSetup(false);
     setInTowerMap(false);
-    setShowVSScreen(true);
+    if (viewMode !== '2d') {
+      setIsMatchLoading(true);
+      setShowVSScreen(false);
+    } else {
+      setShowVSScreen(true);
+    }
     soundEngine.startMusic();
   };
 
@@ -1083,7 +1097,12 @@ export function App() {
     setMateIn(null);
     setSfLatencyMs(null);
     setInSetup(false);
-    setShowVSScreen(true);
+    if (viewMode !== '2d') {
+      setIsMatchLoading(true);
+      setShowVSScreen(false);
+    } else {
+      setShowVSScreen(true);
+    }
     try {
       if (!document.fullscreenElement) {
         void document.documentElement.requestFullscreen?.().catch(() => {});
@@ -1508,9 +1527,11 @@ export function App() {
     if (steps.length === 0) return;
 
     setIsReplayingHighlights(true);
+    soundEngine.startPhonkEditGroove();
     let idx = 0;
     const playNext = () => {
       if (idx >= steps.length) {
+        soundEngine.stopPhonkEditGroove();
         setIsReplayingHighlights(false);
         setViewPlyIndex(null);
         setBrilliantEdit(null);
@@ -1522,6 +1543,7 @@ export function App() {
         setBrilliantEdit({ id: `hl_${idx}_${Date.now()}`, square: step.sq });
         if (step.isBril) {
           setBrilliantSquare(step.sq);
+          soundEngine.playPhonkDrop();
           soundEngine.playBrilliantImpact(primaryFaction);
         }
       }
@@ -1562,6 +1584,8 @@ export function App() {
           }}
           onOpenHowToPlay={() => setIsHowToPlayOpen(true)}
           onOpenSettings={() => setIsSettingsOpen(true)}
+          onToggleMusic={handleToggleMusic}
+          musicMuted={settings.musicMuted}
           onOpenFinisherGallery={() => setIsFinisherGalleryOpen(true)}
           onOpenPuzzles={() => setIsPuzzlesOpen(true)}
           onOpenMastery={() => setIsMasteryOpen(true)}
@@ -1638,6 +1662,17 @@ export function App() {
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#090d16] text-[#dad8d6] flex flex-col">
       <AtmosphericBackdrop faction={primaryFaction} />
+      {isMatchLoading && (
+        <MatchLoadingScreen
+          playerFaction={primaryFaction}
+          opponentFaction={opponentActualFaction}
+          arenaEnv={activeArena}
+          onReady={() => {
+            setIsMatchLoading(false);
+            setShowVSScreen(true);
+          }}
+        />
+      )}
       {showVSScreen && (
         <VSScreen
           faction={primaryFaction}
@@ -1665,6 +1700,10 @@ export function App() {
               colorblindMode={settings.colorblindMode}
               resetCameraSignal={resetCameraSignal}
               campaignFlyInSignal={campaignFlyInSignal}
+              checkmateCinematicActive={
+                gamePhase === 'checkmate_cinematic' && !previewCinematic
+              }
+              onCheckmateCinematicComplete={handleCheckmateCinematicComplete}
               flipped={flipped}
               isViewingHistory={isViewingHistory}
               selectedSquare={selectedSquare}
@@ -2152,6 +2191,7 @@ export function App() {
       {gamePhase === 'checkmate_cinematic' && (
         <CheckmateExecutionPlayer
           fullscreen
+          hudOnly={viewMode !== '2d' && !previewCinematic}
           faction={
             previewCinematic?.attackerFaction ??
             gameState.checkmateMeta?.faction ??
@@ -2168,8 +2208,8 @@ export function App() {
               : primaryFaction
           }
           attackerColor={previewCinematic ? 'w' : gameState.winner ?? 'w'}
-          allowSkip={Boolean(previewCinematic)}
-            muted={settings.sfxMuted}
+          allowSkip={true}
+          muted={settings.sfxMuted}
             onComplete={handleCheckmateCinematicComplete}
         />
       )}

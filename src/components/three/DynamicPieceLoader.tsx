@@ -283,7 +283,7 @@ export function normalizeGlbScene(
 const rawLoader = new GLTFLoader();
 const rawSceneCache = new Map<string, Promise<THREE.Object3D | null>>();
 
-function fetchValidatedGlbScene(url: string): Promise<THREE.Object3D | null> {
+export function fetchValidatedGlbScene(url: string): Promise<THREE.Object3D | null> {
   if (typeof window === 'undefined') return Promise.resolve(null);
   const cached = rawSceneCache.get(url);
   if (cached) return cached;
@@ -311,6 +311,32 @@ function fetchValidatedGlbScene(url: string): Promise<THREE.Object3D | null> {
 
   rawSceneCache.set(url, p);
   return p;
+}
+
+export async function preloadMatchGlbScenes(
+  factions: FactionId[],
+  onProgress?: (loaded: number, total: number) => void
+): Promise<THREE.Object3D[]> {
+  const uniqueFactions = Array.from(new Set(factions));
+  const pieceTypes: PieceType[] = ['p', 'n', 'b', 'r', 'q', 'k'];
+  const urls: string[] = [];
+  for (const f of uniqueFactions) {
+    for (const pt of pieceTypes) {
+      urls.push(getModelGlbUrl(f, pt));
+    }
+  }
+  let done = 0;
+  const total = urls.length;
+  onProgress?.(0, total);
+  const scenes = await Promise.all(
+    urls.map(async (url) => {
+      const sc = await fetchValidatedGlbScene(url);
+      done += 1;
+      onProgress?.(done, total);
+      return sc;
+    })
+  );
+  return scenes.filter((s): s is THREE.Object3D => Boolean(s));
 }
 
 export function createDynamic3DPieceGroup(

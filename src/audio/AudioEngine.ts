@@ -39,6 +39,8 @@ export class AudioEngine {
   private bgmTrack: 'tactical' | 'arcade' | 'intense' | 'mystic' = 'tactical';
   private pauseTimer: number | null = null;
   private duckTimer: number | null = null;
+  private phonkTimer: number | null = null;
+  private phonkStep = 0;
   private listenersAttached = false;
 
   private hudVolume = 0.55;
@@ -113,23 +115,30 @@ export class AudioEngine {
     return this.bgm;
   }
 
-  private setMusicTrack(track: 'tactical' | 'arcade' | 'intense' | 'mystic'): void {
+  public setMusicTrack(track: 'tactical' | 'arcade' | 'intense' | 'mystic'): void {
     if (this.bgmTrack === track) return;
     const previous = this.bgm;
     const wasPlaying = this.musicPlaying && !this.musicMuted;
     this.bgm = null;
     this.bgmTrack = track;
     if (previous && wasPlaying) {
-      previous.fade(previous.volume(), 0, 850);
+      previous.fade(previous.volume(), 0, 1500);
       const timer = window.setTimeout(() => {
         previous.unload();
         this.fadingTracks.delete(previous);
-      }, 900);
+      }, 1550);
       this.fadingTracks.set(previous, timer);
     } else {
       previous?.unload();
     }
     if (wasPlaying) this.startMusic();
+  }
+
+  public startLobbyMusic(): void {
+    if (this.musicMuted) return;
+    this.bgmTrack = 'mystic';
+    this.musicPlaying = true;
+    this.startMusic();
   }
 
   private clearFadingTracks() {
@@ -480,6 +489,94 @@ export class AudioEngine {
         this.playSfx('laser_lock', 0.75, 0.85);
       }, delay);
     });
+  }
+
+  public startPhonkEditGroove(): void {
+    if (typeof window === 'undefined' || this.musicMuted || this.phonkTimer !== null) return;
+    this.duckMusic(6000);
+    this.phonkStep = 0;
+    const stepMs = 214; // 140 BPM 8th-note Phonk / Funk Chess Edit grid
+    const tick = () => {
+      if (this.musicMuted || this.sfxMuted) return;
+      try {
+        const ctx = (Howler.ctx as AudioContext | undefined) ?? null;
+        if (!ctx) return;
+        if (ctx.state === 'suspended') void ctx.resume();
+        const now = ctx.currentTime;
+        const step = this.phonkStep % 8;
+        this.phonkStep += 1;
+
+        // Heavy 808 Sub-Bass Kick on 0, 3, 6
+        if (step === 0 || step === 3 || step === 6) {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(118, now);
+          osc.frequency.exponentialRampToValueAtTime(38, now + 0.14);
+          gain.gain.setValueAtTime(0.26 * Math.max(0.25, this.musicVolume), now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.17);
+        }
+
+        // Phonk metallic cowbell syncopation on 2, 4, 7
+        if (step === 2 || step === 4 || step === 7) {
+          for (const freq of [540, 810]) {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(freq, now);
+            gain.gain.setValueAtTime(0.055 * Math.max(0.25, this.musicVolume), now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.09);
+          }
+        }
+      } catch {
+        // Ignore WebAudio errors
+      }
+    };
+    tick();
+    this.phonkTimer = window.setInterval(tick, stepMs);
+  }
+
+  public stopPhonkEditGroove(): void {
+    if (this.phonkTimer !== null) {
+      window.clearInterval(this.phonkTimer);
+      this.phonkTimer = null;
+    }
+  }
+
+  public playPhonkDrop(): void {
+    if (this.sfxMuted) return;
+    this.playSfx('brilliant', 0.95, 1.0);
+    try {
+      const ctx = (Howler.ctx as AudioContext | undefined) ?? null;
+      if (!ctx) return;
+      if (ctx.state === 'suspended') void ctx.resume();
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(160, now);
+      osc.frequency.exponentialRampToValueAtTime(34, now + 0.35);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(420, now);
+      gain.gain.setValueAtTime(0.24 * this.sfxVolume, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.4);
+    } catch {
+      // Ignore WebAudio errors
+    }
   }
 }
 

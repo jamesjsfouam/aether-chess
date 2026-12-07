@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, ArrowRight, BookOpen, Puzzle, Settings, Shield, Swords, Trophy } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, Music, Puzzle, Settings, Shield, Swords, Trophy, VolumeX } from 'lucide-react';
 import { ArmyBuilderScreen, type PartialDeckSlots } from './ArmyBuilderScreen';
 import { AtmosphericBackdrop } from './AtmosphericBackdrop';
 import { LobbyStage3D } from './LobbyStage3D';
@@ -22,6 +22,8 @@ interface Props {
   onContinueCampaign: () => void;
   onOpenHowToPlay: () => void;
   onOpenSettings: () => void;
+  onToggleMusic?: () => void;
+  musicMuted?: boolean;
   onOpenFinisherGallery: () => void;
   onOpenPuzzles: () => void;
   onOpenMastery: () => void;
@@ -66,6 +68,20 @@ export function FactionSelector(props: Props) {
             <h1 className="font-display text-2xl font-extrabold tracking-tight text-white md:text-3xl">Aether Chess <span className="text-[#a3d160]">Factions</span></h1>
           </div>
           <div className="flex gap-2">
+            {props.onToggleMusic && (
+              <button
+                onClick={props.onToggleMusic}
+                aria-label={props.musicMuted ? 'Activar música' : 'Silenciar música'}
+                title={props.musicMuted ? 'Activar música' : 'Silenciar música'}
+                className="rounded-lg border border-white/20 p-2 hover:bg-white/10 cursor-pointer"
+              >
+                {props.musicMuted ? (
+                  <VolumeX size={19} className="text-slate-400" />
+                ) : (
+                  <Music size={19} className="text-[#a3d160]" />
+                )}
+              </button>
+            )}
             <button onClick={props.onOpenHowToPlay} aria-label="Cómo jugar" className="rounded-lg border border-white/20 p-2 hover:bg-white/10"><BookOpen size={19} /></button>
             <button onClick={props.onOpenSettings} aria-label="Ajustes" className="rounded-lg border border-white/20 p-2 hover:bg-white/10"><Settings size={19} /></button>
           </div>

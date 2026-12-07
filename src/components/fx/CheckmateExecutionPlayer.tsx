@@ -9,6 +9,7 @@ export interface CheckmateExecutionPlayerProps {
   defenderFaction?: FactionId;
   attackerColor?: Color;
   fullscreen?: boolean;
+  hudOnly?: boolean;
   allowSkip?: boolean;
   muted?: boolean;
   onComplete?: () => void;
@@ -32,6 +33,7 @@ export const CheckmateExecutionPlayer: React.FC<CheckmateExecutionPlayerProps> =
   defenderFaction = 'classic',
   attackerColor = 'w',
   fullscreen = false,
+  hudOnly = false,
   allowSkip = !fullscreen,
   muted = false,
   onComplete,
@@ -116,7 +118,9 @@ export const CheckmateExecutionPlayer: React.FC<CheckmateExecutionPlayerProps> =
     }
   }, [hasMp4]);
 
-  const containerClass = fullscreen
+  const containerClass = hudOnly
+    ? 'pointer-events-none fixed inset-0 z-[9999] h-screen w-screen overflow-hidden'
+    : fullscreen
     ? 'fixed inset-0 z-[9999] h-screen w-screen overflow-hidden bg-[#050811]'
     : `relative overflow-hidden rounded-xl border border-white/15 bg-[#070a11] shadow-2xl ${className}`;
 
@@ -126,7 +130,7 @@ export const CheckmateExecutionPlayer: React.FC<CheckmateExecutionPlayerProps> =
       className={containerClass}
     >
       {/* Instant Starting Keyframe when playing MP4 (zero black frame) */}
-      {hasMp4 && (
+      {!hudOnly && hasMp4 && (
         <img
           src={keyframeUrl}
           alt={spec.title}
@@ -137,7 +141,7 @@ export const CheckmateExecutionPlayer: React.FC<CheckmateExecutionPlayerProps> =
       )}
 
       {/* Veo 3 Video when placed in public/assets/cinematics/, else dedicated 3.5s real-time 3D sequence */}
-      {hasMp4 ? (
+      {!hudOnly && (hasMp4 ? (
         <video
           ref={videoRef}
           src={videoUrl}
@@ -161,7 +165,7 @@ export const CheckmateExecutionPlayer: React.FC<CheckmateExecutionPlayerProps> =
             className="h-full w-full"
           />
         </div>
-      )}
+      ))}
 
       {/* Cinematic Top-Left Callout */}
       <div className="pointer-events-none absolute top-5 left-5 z-20 rounded-xl border border-white/12 bg-slate-950/75 px-4 py-2.5 backdrop-blur-md">
@@ -180,7 +184,7 @@ export const CheckmateExecutionPlayer: React.FC<CheckmateExecutionPlayerProps> =
           type="button"
           data-testid="skip-checkmate-cinematic"
           onClick={triggerComplete}
-          className="absolute bottom-5 right-5 z-30 rounded-xl border border-white/20 bg-slate-950/80 px-4 py-2 text-xs font-bold tracking-wide text-slate-200 backdrop-blur-md transition hover:border-white/40 hover:bg-slate-900 hover:text-white cursor-pointer"
+          className="pointer-events-auto absolute bottom-5 right-5 z-30 rounded-xl border border-white/20 bg-slate-950/80 px-4 py-2 text-xs font-bold tracking-wide text-slate-200 backdrop-blur-md transition hover:border-white/40 hover:bg-slate-900 hover:text-white cursor-pointer"
         >
           Saltar cinemática [ESC]
         </button>

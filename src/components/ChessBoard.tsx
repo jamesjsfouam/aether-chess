@@ -252,19 +252,28 @@ export const ChessBoard: React.FC<Props> = ({
       animate={
         brilliantEdit
           ? {
-              scale: [1, 1.22, 1.22, 1.22, 1],
+              scale: [1, 1.15, 1.15, 1.14, 1],
+              rotate: [0, -1.4, 1.1, -0.4, 0],
               x: enableScreenShake ? [0, 0, -8, 8, -6, 6, -3, 3, -1, 0] : 0,
               y: enableScreenShake ? [0, 0, 5, -5, 3, -3, 2, -2, 0, 0] : 0,
             }
           : isMateCinematic
           ? {
-              scale: [1, 1.22, 1.22, 1],
+              scale: [1, 1.16, 1.16, 1],
+              rotate: [0, 1.2, -0.8, 0],
               x: enableScreenShake ? [0, 0, -8, 8, -5, 5, -2, 0] : 0,
               y: enableScreenShake ? [0, 0, 4, -4, 2, -2, 0, 0] : 0,
             }
           : enableScreenShake && shakeTrigger > 0
-          ? { x: [0, -6, 6, -3, 3, 0], y: [0, 3, -3, 2, -2, 0] }
-          : { scale: 1, x: 0, y: 0 }
+          ? {
+              scale: [1, 1.08, 1],
+              rotate: [0, -1.1, 0],
+              x: [0, -6, 6, -3, 3, 0],
+              y: [0, 3, -3, 2, -2, 0],
+            }
+          : status === 'check' && !isViewingHistory
+          ? { scale: [1, 1.06, 1], rotate: [0, 0.85, 0] }
+          : { scale: 1, rotate: 0, x: 0, y: 0 }
       }
       transition={
         brilliantEdit
@@ -296,14 +305,23 @@ export const ChessBoard: React.FC<Props> = ({
         />
       )}
 
-      {/* Brilliant "Chess Edit" 45% Spotlight Vignette */}
+      {/* Brilliant "Chess Edit" Spotlight Vignette & Radial !! Cut-In */}
       {brilliantEdit && (
-        <div
-          className="pointer-events-none absolute inset-0 z-20"
-          style={{
-            background: `radial-gradient(circle at ${zoomOrigin}, transparent 12%, rgba(0, 0, 0, 0.45) 42%)`,
-          }}
-        />
+        <>
+          <div
+            className="pointer-events-none absolute inset-0 z-20"
+            style={{
+              background: `radial-gradient(circle at ${zoomOrigin}, transparent 12%, rgba(0, 0, 0, 0.56) 45%)`,
+            }}
+          />
+          <motion.div
+            initial={{ scale: 0.4, opacity: 0.95 }}
+            animate={{ scale: 2.2, opacity: 0 }}
+            transition={{ duration: 0.65, ease: 'easeOut' }}
+            style={{ left: zoomOrigin, top: zoomOrigin }}
+            className="pointer-events-none absolute z-20 h-20 w-20 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-cyan-300 shadow-[0_0_28px_#22d3ee]"
+          />
+        </>
       )}
 
       {/* Subtle Matte Board Sheen */}
