@@ -51,19 +51,19 @@ const StudioFloorAndHall: React.FC<{ faction: Exclude<FactionId, 'classic'> }> =
 
   return (
     <group>
-      {/* Lit slate studio floor directly under the pedestal (no async texture blocking!) */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.35, 0]} receiveShadow>
+      {/* Lit slate studio floor directly below the pedestal (y = -1.65) */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.65, 0]} receiveShadow>
         <planeGeometry args={[120, 120]} />
         <meshStandardMaterial color="#262D3A" roughness={0.55} metalness={0.22} />
       </mesh>
 
       {/* Studio floor concentric inlay rings around the pedestal */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[1.35, -1.33, -1.2]}>
-        <ringGeometry args={[4.1, 4.22, 64]} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[1.35, -1.63, -1.2]}>
+        <ringGeometry args={[4.4, 4.52, 64]} />
         <meshBasicMaterial color="#C8963E" transparent opacity={0.55} />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[1.35, -1.33, -1.2]}>
-        <ringGeometry args={[5.2, 5.26, 64]} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[1.35, -1.63, -1.2]}>
+        <ringGeometry args={[5.4, 5.46, 64]} />
         <meshBasicMaterial color={accent} transparent opacity={0.35} />
       </mesh>
 
@@ -139,8 +139,8 @@ const Studio32PieceBoard: React.FC<{ faction: Exclude<FactionId, 'classic'> }> =
 
       <StudioFloorAndHall faction={faction} />
 
-      <group ref={boardRef} position={[1.35, -0.85, -1.2]} rotation={[0.24, -0.34, 0]} scale={[0.74, 0.74, 0.74]}>
-        {/* Stepped volcanic stone mineral pedestal with gilded bevel border */}
+      <group ref={boardRef} position={[1.35, -0.58, -1.2]} rotation={[0, -0.34, 0]} scale={[0.74, 0.74, 0.74]}>
+        {/* Stepped volcanic stone mineral pedestal resting flush on y = -1.65 floor */}
         <mesh position={[0, -0.34, 0]} receiveShadow>
           <boxGeometry args={[9.4, 0.56, 9.4]} />
           <meshStandardMaterial
@@ -149,8 +149,8 @@ const Studio32PieceBoard: React.FC<{ faction: Exclude<FactionId, 'classic'> }> =
             roughness={0.52}
           />
         </mesh>
-        <mesh position={[0, -0.78, 0]} receiveShadow>
-          <boxGeometry args={[10.4, 0.42, 10.4]} />
+        <mesh position={[0, -1.03, 0]} receiveShadow>
+          <boxGeometry args={[10.6, 0.84, 10.6]} />
           <meshStandardMaterial
             color="#121417"
             metalness={0.22}
