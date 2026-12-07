@@ -3,21 +3,6 @@ import { AnimatePresence } from 'framer-motion';
 import { CampaignClashBanner } from './components/campaign/CampaignClashBanner';
 import { CampaignCommsToast, type CampaignCommsMessage } from './components/campaign/CampaignCommsToast';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  BookOpen,
-  Box,
-  Compass,
-  Grid2X2,
-  Layers,
-  Lightbulb,
-  Maximize2,
-  Minimize2,
-  Music,
-  RotateCcw,
-  Settings,
-  Volume2,
-  VolumeX,
-} from 'lucide-react';
 import { soundEngine } from './audio/soundEngine';
 import {
   animateHudImpact,
@@ -33,12 +18,9 @@ import { unlockAchievement } from './engine/achievements';
 import { FactionSelector } from './components/FactionSelector';
 import { MatchLoadingScreen } from './components/MatchLoadingScreen';
 import { HowToPlayModal } from './components/HowToPlayModal';
-import { PlayerBar } from './components/PlayerBar';
 import { PromotionModal } from './components/PromotionModal';
 import { RelicDraftModal } from './components/RelicDraftModal';
-import { RightSidebar } from './components/RightSidebar';
 import { SettingsModal } from './components/SettingsModal';
-import { StockfishMindPanel } from './components/StockfishMindPanel';
 import { TowerMapScreen } from './components/TowerMapScreen';
 import { VSScreen } from './components/VSScreen';
 import { CheckmateOverlay } from './components/fx/CheckmateOverlay';
@@ -46,7 +28,6 @@ import { CheckmateExecutionPlayer } from './components/fx/CheckmateExecutionPlay
 import { classifyMoveByCpDelta } from './components/icons/MoveClassificationBadges';
 import { FinisherGalleryModal } from './components/fx/FinisherGalleryModal';
 import { TotemPhase2Overlay } from './components/fx/TotemPhase2Overlay';
-import { CheckReticleIcon, FilmReelIcon } from './components/icons/CustomIcons';
 import {
   createInitialGameState,
   detonatePendingLasers,
@@ -254,9 +235,9 @@ export function App() {
   } | null>(null);
 
   const [evalCp, setEvalCp] = useState<number>(20);
-  const [mateIn, setMateIn] = useState<number | null>(null);
+  const [, setMateIn] = useState<number | null>(null);
   const [isThinking, setIsThinking] = useState(false);
-  const [sfLatencyMs, setSfLatencyMs] = useState<number | null>(null);
+  const [, setSfLatencyMs] = useState<number | null>(null);
   const [brilliantSquare, setBrilliantSquare] = useState<Coord | null>(null);
   const [brilliantEdit, setBrilliantEdit] = useState<{ id: string; square: Coord } | null>(null);
   const [abilityBadgeSq, setAbilityBadgeSq] = useState<{
@@ -357,14 +338,14 @@ export function App() {
   const aetherRef = useRef<AetherController | null>(null);
   const matchSessionRef = useRef<number>(0);
   const evalCpRef = useRef<number>(20);
-  const [turnPhase, setTurnPhase] = useState<TurnPhase>('IDLE');
+  const [, setTurnPhase] = useState<TurnPhase>('IDLE');
   const turnPhaseRef = useRef<TurnPhase>('IDLE');
-  const [tacticalThought, setTacticalThought] = useState<{
+  const [, setTacticalThought] = useState<{
     text: string;
     kind: AetherTacticalKind;
   } | null>(null);
-  const [aiTelemetry, setAiTelemetry] = useState<AetherTelemetry | null>(null);
-  const [stockfishError, setStockfishError] = useState<string | null>(null);
+  const [, setAiTelemetry] = useState<AetherTelemetry | null>(null);
+  const [, setStockfishError] = useState<string | null>(null);
 
   const setPhase = useCallback((phase: TurnPhase) => {
     turnPhaseRef.current = phase;
@@ -642,11 +623,11 @@ export function App() {
     } else if (ev.type === 'laser_lock') {
       soundEngine.playLaserLock();
 
-      if (ev.to) triggerComicPop(ev.to, 'MIRA LÁSER', '#22d3ee');
+      if (ev.to) triggerComicPop(ev.to, 'MIRA LÃSER', '#22d3ee');
     } else if (ev.type === 'orbital_laser' || ev.type === 'laser_fire' || ev.type === 'prism_refract') {
       soundEngine.playLaserFire();
 
-      if (ev.to) triggerComicPop(ev.to, 'LÁSER ORBITAL', '#06b6d4');
+      if (ev.to) triggerComicPop(ev.to, 'LÃSER ORBITAL', '#06b6d4');
     } else if (ev.type === 'warp_jump') {
       soundEngine.playAbility('warp_jump');
 
@@ -700,7 +681,7 @@ export function App() {
       if (ev.to) triggerComicPop(ev.to, 'BOSS PHASE 2 ACTIVATED', '#ef4444');
     } else if (ev.type === 'singularity_pulse') {
       soundEngine.playCapture('future');
-      if (ev.to) triggerComicPop(ev.to, '¡RÉPLICA!', '#10b981');
+      if (ev.to) triggerComicPop(ev.to, 'Â¡RÃ‰PLICA!', '#10b981');
     } else {
       soundEngine.playMove();
     }
@@ -742,7 +723,7 @@ export function App() {
         setPhase('FEN_SERIALIZATION');
         const serialized = validateAndSerializeTurnFEN(stateAfterWhite);
         if (!serialized.valid) {
-          setStockfishError(serialized.reason ?? 'FEN inválido para Stockfish.');
+          setStockfishError(serialized.reason ?? 'FEN invÃ¡lido para Stockfish.');
           console.warn('[TurnStateMachine] Blocked Stockfish call:', serialized.reason);
           return;
         }
@@ -892,7 +873,7 @@ export function App() {
           const secondSerialized = validateAndSerializeTurnFEN(secondTurnState);
           if (secondSerialized.valid) {
             const blackKingPos = { row: 0, col: 4 };
-            triggerComicPop(blackKingPos, 'JEFE II: ¡DOBLE MOVIMIENTO!', '#f59e0b');
+            triggerComicPop(blackKingPos, 'JEFE II: Â¡DOBLE MOVIMIENTO!', '#f59e0b');
             await new Promise((r) => window.setTimeout(r, 360));
             const secondBlackLegal = getAllLegalMoves(secondTurnState, 'b');
             if (secondBlackLegal.length > 0 && engine) {
@@ -1205,17 +1186,6 @@ export function App() {
     ? gameState.board[inspectedSquare.row][inspectedSquare.col]
     : null;
 
-  const remainingUnitCount = useMemo(() => {
-    if (!inspectedPiece) return undefined;
-    let cnt = 0;
-    for (let r = 0; r < 8; r++) {
-      for (let c = 0; c < 8; c++) {
-        const p = gameState.board[r][c];
-        if (p && p.color === inspectedPiece.color && p.type === inspectedPiece.type) cnt += 1;
-      }
-    }
-    return cnt;
-  }, [gameState.board, inspectedPiece]);
 
   const inspectedHasTargets = useMemo(() => {
     if (!inspectedSquare || !inspectedPiece || inspectedPiece.color !== 'w') return false;
@@ -1520,15 +1490,6 @@ export function App() {
     gameState.boardHistory.length,
   ]);
 
-  const stopHighlightsReplay = useCallback(() => {
-    if (highlightTimerRef.current !== null) {
-      window.clearTimeout(highlightTimerRef.current);
-      highlightTimerRef.current = null;
-    }
-    setIsReplayingHighlights(false);
-    setViewPlyIndex(null);
-    setBrilliantEdit(null);
-  }, []);
 
   const startHighlightsReplay = useCallback(() => {
     const brilliantPlies = gameState.moveHistory
@@ -1705,36 +1666,69 @@ export function App() {
           onComplete={handleVSComplete}
         />
       )}
-      {viewMode !== '2d' ? (
-        <>
-          <div id="aether-board-stage" className="fixed top-[52px] bottom-0 left-0 xl:left-[260px] right-0 lg:right-[360px] z-0">
-            <ChessBoard3D
-              gameState={gameState}
-              displayBoard={displayBoard}
-              boardTheme={settings.boardTheme}
-              viewMode={viewMode}
-              arenaEnv={activeArena}
-              cameraPreset={cameraPreset}
-              graphicsQuality={settings.graphicsQuality}
-              enableScreenShake={settings.enableScreenShake}
-              colorblindMode={settings.colorblindMode}
-              resetCameraSignal={resetCameraSignal}
-              campaignFlyInSignal={campaignFlyInSignal}
-              checkmateCinematicActive={gamePhase === 'checkmate_cinematic'}
-              previewCheckmateMeta={previewCheckmateMeta}
-              onCheckmateCinematicComplete={handleCheckmateCinematicComplete}
-              flipped={flipped}
-              isViewingHistory={isViewingHistory}
-              selectedSquare={selectedSquare}
-              legalMoves={legalMoves}
-              abilityTargets={abilityTargets}
-              brilliantEdit={brilliantEdit}
-              hintMove={hintMove}
-              pinFeedback={pinFeedback}
-              onSquareClick={dispatchSquareClick}
-            />
+      <div
+        id="aether-board-stage"
+        className="fixed top-[52px] bottom-0 left-0 xl:left-[260px] right-0 lg:right-[360px] z-0 flex items-center justify-center bg-[#121417]"
+      >
+        {viewMode !== '2d' ? (
+          <ChessBoard3D
+            gameState={gameState}
+            displayBoard={displayBoard}
+            boardTheme={settings.boardTheme}
+            viewMode={viewMode}
+            arenaEnv={activeArena}
+            cameraPreset={cameraPreset}
+            graphicsQuality={settings.graphicsQuality}
+            enableScreenShake={settings.enableScreenShake}
+            colorblindMode={settings.colorblindMode}
+            resetCameraSignal={resetCameraSignal}
+            campaignFlyInSignal={campaignFlyInSignal}
+            checkmateCinematicActive={gamePhase === 'checkmate_cinematic'}
+            previewCheckmateMeta={previewCheckmateMeta}
+            onCheckmateCinematicComplete={handleCheckmateCinematicComplete}
+            flipped={flipped}
+            isViewingHistory={isViewingHistory}
+            selectedSquare={selectedSquare}
+            legalMoves={legalMoves}
+            abilityTargets={abilityTargets}
+            brilliantEdit={brilliantEdit}
+            hintMove={hintMove}
+            pinFeedback={pinFeedback}
+            onSquareClick={dispatchSquareClick}
+          />
+        ) : (
+          <div className="flex h-full w-full items-center justify-center p-4 sm:p-6">
+            <div className="w-full max-w-[min(78vh,660px)] aspect-square">
+              <ChessBoard
+                gameState={gameState}
+                displayBoard={displayBoard}
+                boardTheme={settings.boardTheme}
+                flipped={flipped}
+                showCoordinates={settings.showCoordinates}
+                showComicPops={settings.showComicPops}
+                enableScreenShake={settings.enableScreenShake}
+                isViewingHistory={isViewingHistory}
+                selectedSquare={selectedSquare}
+                legalMoves={legalMoves}
+                abilityTargets={abilityTargets}
+                mindControlPawn={mindControlPawn}
+                mindControlDests={mindControlDests}
+                brilliantSquare={brilliantSquare}
+                brilliantEdit={brilliantEdit}
+                abilityBadgeSq={abilityBadgeSq}
+                comicPop={comicPop}
+                shakeTrigger={shakeTrigger}
+                premove={premove}
+                premoveSource={premoveSource}
+                pinFeedback={pinFeedback}
+                onSquareClick={dispatchSquareClick}
+                onPieceDrop={handlePieceDrop}
+              />
+            </div>
           </div>
-          {gamePhase !== 'checkmate_cinematic' && (
+        )}
+      </div>
+      {gamePhase !== 'checkmate_cinematic' && (
           <Studio3DHud
             viewMode={viewMode}
             onChangeViewMode={setViewMode}
@@ -1774,12 +1768,12 @@ export function App() {
             opponentName={
               storyMission ? storyMission.enemy
                 : opponentMode === 'campaign' && campaignRun
-                ? `Torre Piso ${campaignRun.currentFloor} · ${
-                    TOWER_FLOORS[campaignRun.currentFloor - 1]?.bossName ?? 'Guardián'
+                ? `Torre Piso ${campaignRun.currentFloor} Â· ${
+                    TOWER_FLOORS[campaignRun.currentFloor - 1]?.bossName ?? 'GuardiÃ¡n'
                   }`
                 : gameMode === 'overpowered'
-                ? `AetherEngine IA · ${BOSS_TIERS[bossLevel].shortLabel}`
-                : `AetherEngine IA · ${DIFFICULTIES[difficulty].label}`
+                ? `AetherEngine IA Â· ${BOSS_TIERS[bossLevel].shortLabel}`
+                : `AetherEngine IA Â· ${DIFFICULTIES[difficulty].label}`
             }
             opponentSubtitle={
               gameMode === 'overpowered'
@@ -1788,7 +1782,7 @@ export function App() {
             }
             opponentClockMs={blackClockMs}
             opponentActive={!isGameOver && gameState.turn === 'b'}
-            playerName={`Jugador · ${
+            playerName={`Jugador Â· ${
               deck.mode === 'mixed' ? 'Mazo Mixto' : FACTIONS[deck.mode].name
             }`}
             playerSubtitle={TIME_CONTROLS[timeControl].category}
@@ -1827,347 +1821,6 @@ export function App() {
             capturedByBlack={gameState.capturedByBlack}
             evalCp={evalCp}
           />
-          )}
-        </>
-      ) : (
-        <>
-          {/* Unified Liquid Glass Top Bar */}
-          <header className="liquid-glass relative z-10 shrink-0 border-x-0 border-t-0 border-b border-white/10 px-4 py-2">
-        <div className="flex w-full flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="font-display text-sm font-extrabold tracking-tight text-white">
-              AETHER CHESS <span className="text-[#81b64c]">FACTIONS</span>
-            </span>
-            <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-black/35 p-0.5">
-              <button
-                onClick={() => setViewMode('3d')}
-                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold text-slate-300 hover:bg-white/10 transition cursor-pointer"
-              >
-                <Box className="h-3.5 w-3.5" /> 3D Estudio
-              </button>
-              <button
-                onClick={() => setViewMode('free3d')}
-                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold text-slate-300 hover:bg-white/10 transition cursor-pointer"
-              >
-                <Compass className="h-3.5 w-3.5" /> Libre
-              </button>
-              <button
-                onClick={() => setViewMode('2d')}
-                className="inline-flex items-center gap-1 rounded-lg bg-sky-500 px-2.5 py-1 text-[11px] font-extrabold text-slate-950 shadow-sm cursor-pointer"
-              >
-                <Grid2X2 className="h-3.5 w-3.5" /> 2D Táctico
-              </button>
-            </div>
-            {sfLatencyMs !== null && (
-              <span className="hidden xl:inline rounded-md border border-white/10 bg-black/30 px-2 py-0.5 font-mono text-[10px] tabular-nums text-[#a3d160]">
-                AetherEngine · {sfLatencyMs}ms
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={handleRequestHint}
-              disabled={isThinking || isGameOver || gameState.turn !== 'w'}
-              title="Pista Táctica"
-              className="inline-flex items-center gap-1 rounded-lg border border-amber-400/35 bg-amber-500/15 px-2.5 py-1.5 text-xs font-bold text-amber-300 hover:bg-amber-500/25 disabled:opacity-40 cursor-pointer"
-            >
-              <Lightbulb className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Pista</span>
-            </button>
-
-            <button
-              onClick={handleToggleMusic}
-              title={settings.musicMuted ? 'Activar Música' : 'Silenciar Música'}
-              className={`inline-flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                settings.musicMuted
-                  ? 'bg-black/30 text-slate-500'
-                  : 'bg-white/10 text-[#a3d160] hover:bg-white/15'
-              }`}
-            >
-              <Music className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">Música</span>
-            </button>
-
-            <button
-              onClick={handleToggleSfx}
-              title={settings.sfxMuted ? 'Activar SFX' : 'Silenciar SFX'}
-              className="rounded-lg border border-white/10 bg-white/5 p-1.5 text-slate-200 hover:bg-white/15 cursor-pointer"
-            >
-              {settings.sfxMuted ? (
-                <VolumeX className="h-4 w-4 text-rose-400" />
-              ) : (
-                <Volume2 className="h-4 w-4 text-[#a3d160]" />
-              )}
-            </button>
-
-            <button
-              onClick={() => setIsFinisherGalleryOpen(true)}
-              title="Galería de Remates"
-              className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/35 bg-cyan-500/15 px-2.5 py-1.5 text-xs font-bold text-cyan-300 hover:bg-cyan-500/25 cursor-pointer"
-            >
-              <FilmReelIcon className="h-3.5 w-3.5" />
-              <span className="hidden lg:inline">Remates</span>
-            </button>
-
-            <button
-              onClick={() => setIsHowToPlayOpen(true)}
-              title="Cómo Jugar / Reglas"
-              className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/15 cursor-pointer"
-            >
-              <BookOpen className="h-3.5 w-3.5 text-[#a3d160]" />
-              <span className="hidden lg:inline">Reglas</span>
-            </button>
-
-            <button
-              onClick={toggleFullscreen}
-              title={isFullscreen ? 'Salir de Pantalla Completa' : 'Pantalla Completa'}
-              className="rounded-lg border border-white/10 bg-white/5 p-1.5 text-slate-200 hover:bg-white/15 cursor-pointer"
-            >
-              {isFullscreen ? (
-                <Minimize2 className="h-4 w-4 text-sky-300" />
-              ) : (
-                <Maximize2 className="h-4 w-4" />
-              )}
-            </button>
-
-            <button
-              onClick={() => setIsSettingsOpen(true)}
-              title="Ajustes"
-              className="rounded-lg border border-white/10 bg-white/5 p-1.5 text-slate-200 hover:bg-white/15 cursor-pointer"
-            >
-              <Settings className="h-4 w-4" />
-            </button>
-
-            <button
-              onClick={handleRematch}
-              className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/15 cursor-pointer"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Nueva</span>
-            </button>
-
-            <button
-              onClick={() => setInSetup(true)}
-              className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/10 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-white/20 cursor-pointer"
-            >
-              <Layers className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Facciones</span>
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* Full-Viewport 3-Column Arena */}
-      <main className="relative z-10 flex w-full flex-1 min-h-0 flex-col lg:flex-row items-stretch justify-between gap-3 px-4 py-2 overflow-y-auto lg:overflow-hidden">
-        {/* Left Column: La Mente de la IA */}
-        <StockfishMindPanel
-          gameState={gameState}
-          evalCp={evalCp}
-          mateIn={mateIn}
-          tacticalThought={tacticalThought}
-          turnPhase={turnPhase}
-          telemetry={aiTelemetry}
-        />
-
-        {/* Center Board + Top/Bottom Player Bars */}
-        <div className="relative flex flex-1 min-w-0 flex-col items-center justify-center gap-1.5 h-full min-h-0">
-          {showBossPhase2Banner && (
-            <div className="pointer-events-none absolute top-14 left-1/2 z-40 -translate-x-1/2 w-[92%] max-w-[460px] rounded-md border-2 border-rose-500 bg-[#141519] px-4 py-2.5 text-center shadow-2xl">
-              <div className="inline-flex items-center gap-2 text-sm font-black uppercase tracking-widest text-rose-400">
-                <CheckReticleIcon className="h-4 w-4" /> BOSS PHASE 2 ACTIVATED
-              </div>
-              <div className="mt-0.5 text-[11px] font-semibold text-[#dad8d6]">
-                Radio 3×3 despejado · 2 Torres de guardia invocadas
-              </div>
-            </div>
-          )}
-
-          <PlayerBar
-            side="b"
-            name={
-              storyMission ? storyMission.enemy
-                : opponentMode === 'campaign' && campaignRun
-                ? `Torre Piso ${campaignRun.currentFloor} · ${
-                    TOWER_FLOORS[campaignRun.currentFloor - 1]?.bossName ?? 'Guardián'
-                  }${gameState.bossPhase === 2 ? ' (FASE 2)' : ''}`
-                : gameMode === 'overpowered'
-                ? `AetherEngine IA · ${BOSS_TIERS[bossLevel].shortLabel}${
-                    gameState.bossPhase === 2 ? ' (FASE 2)' : ''
-                  }`
-                : `AetherEngine IA · ${DIFFICULTIES[difficulty].label}`
-            }
-            subtitle={
-              gameMode === 'overpowered'
-                ? BOSS_TIERS[bossLevel].eloLabel
-                : DIFFICULTIES[difficulty].eloLabel
-            }
-            isActive={!isGameOver && gameState.turn === 'b'}
-            clockMs={blackClockMs}
-            capturedPieces={gameState.capturedByBlack}
-            opponentCapturedPieces={gameState.capturedByWhite}
-            capturedFaction={primaryFaction}
-          />
-
-          {isReplayingHighlights && (
-            <div className="flex w-full items-center justify-between rounded-md border border-amber-400/60 bg-amber-950/60 px-3 py-1.5 text-xs text-amber-200">
-              <span className="inline-flex items-center gap-1.5 font-bold">
-                <FilmReelIcon className="h-3.5 w-3.5" /> Reproduciendo Highlights (Brillantes y Mate)...
-              </span>
-              <button
-                onClick={stopHighlightsReplay}
-                className="rounded bg-amber-400 px-2.5 py-0.5 text-[11px] font-extrabold text-slate-950 hover:bg-amber-300 cursor-pointer"
-              >
-                Salir de Highlights
-              </button>
-            </div>
-          )}
-
-          {isViewingHistory && !isReplayingHighlights && (
-            <div className="flex w-full items-center justify-between rounded-md border border-cyan-500/40 bg-cyan-950/50 px-3 py-1.5 text-xs text-cyan-200">
-              <span>Viendo jugada anterior del historial</span>
-              <button
-                onClick={() => setViewPlyIndex(null)}
-                className="rounded bg-cyan-500 px-2.5 py-0.5 text-[11px] font-bold text-slate-950 hover:bg-cyan-400 cursor-pointer"
-              >
-                Volver al Turno Actual
-              </button>
-            </div>
-          )}
-
-          {gameState.pendingBonusMove && (
-            <div className="flex w-full items-center justify-between rounded-md border border-amber-400/60 bg-amber-500/20 px-3 py-1.5 text-xs text-amber-200">
-              <span className="font-bold">
-                {gameState.pendingBonusMove.kind === 'templar_step'
-                  ? 'Paso Templario disponible (1 casilla ortogonal)'
-                  : '¡Carga Imparable! Ejecuta una segunda captura en L'}
-              </span>
-              <button
-                onClick={() => {
-                  const next = skipBonusMove(gameState);
-                  setSelectedSquare(null);
-                  setGameState(next);
-                  runStockfishTurn(next);
-                }}
-                className="rounded bg-amber-400 px-2.5 py-1 text-[11px] font-extrabold text-slate-950 hover:bg-amber-300 cursor-pointer"
-              >
-                Terminar Turno
-              </button>
-            </div>
-          )}
-
-          {stockfishError && (
-            <div className="flex w-full items-center justify-between gap-2 rounded-md border border-rose-500 bg-rose-950/90 px-3 py-1.5 text-xs font-bold text-rose-200">
-              <span>Error del motor Stockfish WASM: {stockfishError}</span>
-              <button
-                onClick={() => setStockfishError(null)}
-                className="rounded bg-rose-800 px-2 py-0.5 text-[10px] text-white hover:bg-rose-700 cursor-pointer"
-              >
-                Cerrar
-              </button>
-            </div>
-          )}
-
-          {!isViewingHistory && gameState.status === 'check' && (
-            <div className="flex w-full items-center justify-center gap-1.5 rounded-md border border-rose-500/70 bg-rose-950/80 px-3 py-1 text-xs font-black uppercase tracking-widest text-rose-200 animate-pulse">
-              <CheckReticleIcon className="h-3.5 w-3.5" /> ¡JAQUE!
-            </div>
-          )}
-
-          <div id="aether-board-stage" className="w-[min(100%,calc(100vh-168px))] aspect-square">
-              <ChessBoard
-                gameState={gameState}
-                displayBoard={displayBoard}
-                boardTheme={settings.boardTheme}
-                flipped={flipped}
-                showCoordinates={settings.showCoordinates}
-                showComicPops={settings.showComicPops}
-                enableScreenShake={settings.enableScreenShake}
-                animationSpeed={settings.animationSpeed}
-                pieceStyle2D={settings.pieceStyle2D}
-                colorblindMode={settings.colorblindMode}
-                isViewingHistory={isViewingHistory}
-                selectedSquare={selectedSquare}
-                legalMoves={legalMoves}
-                abilityTargets={abilityTargets}
-                mindControlPawn={mindControlPawn}
-                mindControlDests={mindControlDests}
-                brilliantSquare={brilliantSquare}
-                brilliantEdit={brilliantEdit}
-                abilityBadgeSq={abilityBadgeSq}
-                comicPop={comicPop}
-                shakeTrigger={shakeTrigger}
-                premove={premove}
-                premoveSource={premoveSource}
-                pinFeedback={pinFeedback}
-                onSquareClick={dispatchSquareClick}
-                onPieceDrop={handlePieceDrop}
-              />
-          </div>
-
-          <PlayerBar
-            side="w"
-            name={`Jugador · ${
-              deck.mode === 'mixed' ? 'Mazo Mixto' : FACTIONS[deck.mode].name
-            }`}
-            subtitle={TIME_CONTROLS[timeControl].category}
-            isActive={!isGameOver && gameState.turn === 'w'}
-            clockMs={whiteClockMs}
-            capturedPieces={gameState.capturedByWhite}
-            opponentCapturedPieces={gameState.capturedByBlack}
-            capturedFaction="classic"
-            activeRelics={opponentMode === 'campaign' ? campaignRun?.relics : undefined}
-          />
-        </div>
-
-        {/* Right Column: Unidad Seleccionada + Historial */}
-        <div className="flex w-full max-w-[680px] lg:w-[400px] shrink-0">
-          <RightSidebar
-            moves={gameState.moveHistory}
-            lastTacticalToast={settings.showComicPops ? comicPop : null}
-            viewPlyIndex={viewPlyIndex}
-            totalPlies={gameState.boardHistory.length - 1}
-            onNavigatePly={setViewPlyIndex}
-            onResign={handleResign}
-            onOfferDraw={handleOfferDraw}
-            onFlipBoard={() => setFlipped((f) => !f)}
-            isGameOver={isGameOver}
-            inspectedPiece={inspectedPiece}
-            inspectedCoord={inspectedSquare}
-            remainingUnitCount={remainingUnitCount}
-            isTargetingAbility={isTargetingAbility}
-            hasValidTargets={inspectedHasTargets}
-            isPlayerTurn={gameState.turn === 'w' && !isThinking && !isGameOver}
-            onActivateAbility={handleActivateAbility}
-            onCancelAbility={handleCancelAbility}
-            deck={deck}
-            gameMode={gameMode}
-            stockfishEloLabel={
-              gameMode === 'overpowered'
-                ? `${BOSS_TIERS[bossLevel].label}${
-                    gameState.bossPhase === 2 ? ' · FASE 2' : ''
-                  }`
-                : DIFFICULTIES[difficulty].eloLabel
-            }
-            boardTheme={settings.boardTheme}
-            onChangeBoardTheme={(t) => setSettings((p) => ({ ...p, boardTheme: t }))}
-            sfxVolume={settings.sfxVolume}
-            musicVolume={settings.musicVolume}
-            sfxMuted={settings.sfxMuted}
-            musicMuted={settings.musicMuted}
-            onSfxVolumeChange={(v) =>
-              setSettings((p) => ({ ...p, sfxMuted: false, sfxVolume: v }))
-            }
-            onMusicVolumeChange={(v) =>
-              setSettings((p) => ({ ...p, musicMuted: false, musicVolume: v }))
-            }
-            onToggleSfxMute={handleToggleSfx}
-            onToggleMusicMute={handleToggleMusic}
-            onChangeFaction={() => { setShowStory(Boolean(storyMission)); setInSetup(true); }}
-          />
-        </div>
-      </main>
-        </>
       )}
 
       {pendingPromotion && (
@@ -2247,8 +1900,8 @@ export function App() {
         <div className="relative z-10 mx-auto mt-2 w-full max-w-2xl px-4">
           <div className="rounded-lg border border-rose-500/45 bg-slate-950/90 px-4 py-2 shadow-[0_0_24px_rgba(244,63,94,0.3)]">
             <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-[0.2em] text-rose-300">
-              <span>EL ARQUITECTO SUPREMO — FASE II: SOBRECARGA</span>
-              <span className="text-amber-300">AURA CARMESÍ ACTIVA</span>
+              <span>EL ARQUITECTO SUPREMO â€” FASE II: SOBRECARGA</span>
+              <span className="text-amber-300">AURA CARMESÃ ACTIVA</span>
             </div>
             <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-900">
               <div className="h-full w-full bg-gradient-to-r from-rose-600 via-red-500 to-amber-400" />
@@ -2262,7 +1915,7 @@ export function App() {
           <CampaignClashBanner
             playerFaction={storyMission.faction}
             rivalFaction={storyMission.rival}
-            episodeTitle={`${storyMission.chapterTitle} · Episodio ${storyMission.level}`}
+            episodeTitle={`${storyMission.chapterTitle} Â· Episodio ${storyMission.level}`}
             commanderName={storyMission.enemy}
             openingLine={storyMission.dialogues.onMatchStart}
           />

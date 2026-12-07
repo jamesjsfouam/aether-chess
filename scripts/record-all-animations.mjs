@@ -113,21 +113,29 @@ const context = await browser.newContext({
 const page = await context.newPage();
 
 const quickMode = versionTag === 'verify-lobby-campaign';
+const v11Mode = versionTag === 'verify-v1.1';
 
 try {
   // 01-lobby
   await page.goto(URL, { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: /^Campaña/i }).waitFor({ state: 'visible', timeout: 20000 });
   await page.waitForTimeout(4000);
-  await saveShot(page, quickMode ? '01-lobby-v1.1-fixed.png' : '01-lobby.png');
+  await saveShot(page, v11Mode ? '01-lobby-v1.1.png' : quickMode ? '01-lobby-v1.1-fixed.png' : '01-lobby.png');
 
   // 02-campana
-  await page.getByRole('button', { name: /^Campaña/i }).click({ force: true });
+  await page.getByRole('button', { name: /^Campaña/i }).click({ force: true, noWaitAfter: true });
   await page.getByTestId('campaign-conduit-map').waitFor({ state: 'visible', timeout: 25000 });
   await page.waitForTimeout(3000);
-  await saveShot(page, quickMode ? '02-campana-v1.1-figma.png' : '02-campana.png');
+  await saveShot(page, v11Mode ? '02-campana-v1.1.png' : quickMode ? '02-campana-v1.1-figma.png' : '02-campana.png');
 
-  if (!quickMode) {
+  if (v11Mode) {
+    // 03-armero-v1.1.png
+    await page.goto(URL, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: /^Armero/i }).waitFor({ state: 'visible', timeout: 20000 });
+    await page.getByRole('button', { name: /^Armero/i }).click({ force: true, noWaitAfter: true });
+    await page.waitForTimeout(4500);
+    await saveShot(page, '03-armero-v1.1.png');
+  } else if (!quickMode) {
     // 03-hud-3d.png
     await page.getByRole('button', { name: /Volver/i }).click({ force: true });
     await page.waitForTimeout(600);

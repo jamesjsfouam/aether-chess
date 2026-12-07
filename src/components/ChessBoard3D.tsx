@@ -177,7 +177,7 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     const height = container.clientHeight || 640;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x090d16);
+    scene.background = new THREE.Color(0x121417);
     sceneRef.current = scene;
 
     const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);

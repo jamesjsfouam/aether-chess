@@ -12,7 +12,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { ArmyBuilderScreen, type PartialDeckSlots } from './ArmyBuilderScreen';
-import { AtmosphericBackdrop } from './AtmosphericBackdrop';
+import { ArmoryView } from './ArmoryView';
 import { LobbyStage3D } from './LobbyStage3D';
 import { ACEmblemIcon, FilmReelIcon, TowerSpireIcon } from './icons/CustomIcons';
 import type { CampaignRunState } from '../engine/campaign';
@@ -157,20 +157,32 @@ export function FactionSelector(props: Props) {
     );
   };
 
+  if (isArchive) {
+    return (
+      <ArmoryView
+        initialFaction={backdrop}
+        gameMode={matchMode}
+        onBack={() => setSection('hub')}
+        onEquipFaction={(f) => {
+          setSlots(createPresetDeck(f).slots);
+          setBackdrop(f);
+          setSection('hub');
+        }}
+        onOpenFinisherGallery={props.onOpenFinisherGallery}
+        onOpenMastery={props.onOpenMastery}
+      />
+    );
+  }
+
   return (
     <main className="relative h-dvh w-screen overflow-hidden bg-[#121417] text-[#F4F1EA]">
-      {/* 100vw x 100vh 3D Studio Protagonist Stage */}
-      <AtmosphericBackdrop faction={backdrop} />
+      {/* 100vw x 100vh 3D Mineral Studio Diorama */}
       <LobbyStage3D faction={backdrop} />
 
       {/* Left Fixed Rail (280px in Hub; Figma Brand Book A-C / v1.1, z-20 always visible) */}
       <aside
         className={`relative z-20 flex h-full flex-col border-r border-[#2A2F3A] bg-[#121417]/96 backdrop-blur-md transition-all duration-300 ${
-          section === 'archive'
-            ? 'w-full max-w-[780px]'
-            : section === 'hub'
-            ? 'w-full sm:w-[280px]'
-            : 'w-full sm:w-[340px]'
+          section === 'hub' ? 'w-full sm:w-[280px]' : 'w-full sm:w-[340px]'
         }`}
       >
         {/* Solid Brand Plate */}
@@ -188,11 +200,11 @@ export function FactionSelector(props: Props) {
               <ACEmblemIcon className="h-9 w-9 shrink-0 text-[#F4F1EA]" />
             )}
             <div className="min-w-0">
-              <h1 className="font-display truncate text-base font-bold tracking-tight text-[#F4F1EA]">
+              <h1 className="font-display whitespace-nowrap text-[13px] font-bold tracking-tight text-[#F4F1EA]">
                 AETHER CHESS
               </h1>
-              <div className="font-mono text-[10px] tracking-[0.26em] text-[#94A3B8]">
-                F A C T I O N S
+              <div className="font-mono text-[9px] tracking-[0.22em] text-[#94A3B8]">
+                FACTIONS
               </div>
             </div>
           </div>
@@ -203,12 +215,12 @@ export function FactionSelector(props: Props) {
                 onClick={props.onToggleMusic}
                 aria-label={props.musicMuted ? 'Activar música' : 'Silenciar música'}
                 title={props.musicMuted ? 'Activar música' : 'Silenciar música'}
-                className="flex h-9 w-9 items-center justify-center rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] hover:border-[#94A3B8] cursor-pointer"
+                className="flex h-7 w-7 items-center justify-center rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] hover:border-[#94A3B8] cursor-pointer"
               >
                 {props.musicMuted ? (
-                  <VolumeX size={16} strokeWidth={1.75} className="text-[#94A3B8]" />
+                  <VolumeX size={14} strokeWidth={1.75} className="text-[#94A3B8]" />
                 ) : (
-                  <Music size={16} strokeWidth={1.75} className="text-[#C8963E]" />
+                  <Music size={14} strokeWidth={1.75} className="text-[#C8963E]" />
                 )}
               </button>
             )}
@@ -216,17 +228,17 @@ export function FactionSelector(props: Props) {
               onClick={props.onOpenHowToPlay}
               aria-label="Cómo jugar"
               title="Cómo jugar"
-              className="flex h-9 w-9 items-center justify-center rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] text-[#94A3B8] hover:border-[#94A3B8] hover:text-[#F4F1EA] cursor-pointer"
+              className="flex h-7 w-7 items-center justify-center rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] text-[#94A3B8] hover:border-[#94A3B8] hover:text-[#F4F1EA] cursor-pointer"
             >
-              <BookOpen size={16} strokeWidth={1.75} />
+              <BookOpen size={14} strokeWidth={1.75} />
             </button>
             <button
               onClick={props.onOpenSettings}
               aria-label="Ajustes"
               title="Ajustes"
-              className="flex h-9 w-9 items-center justify-center rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] text-[#94A3B8] hover:border-[#94A3B8] hover:text-[#F4F1EA] cursor-pointer"
+              className="flex h-7 w-7 items-center justify-center rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] text-[#94A3B8] hover:border-[#94A3B8] hover:text-[#F4F1EA] cursor-pointer"
             >
-              <Settings size={16} strokeWidth={1.75} />
+              <Settings size={14} strokeWidth={1.75} />
             </button>
           </div>
         </header>

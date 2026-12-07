@@ -425,13 +425,23 @@ export class PieceAnimationController {
         const angle = (i + latitude) / count * 2 * Math.PI;
         const normal = new THREE.Vector3(Math.cos(angle) * Math.cos(latitude), Math.sin(latitude), Math.sin(angle) * Math.cos(latitude));
         const cell = new THREE.Mesh(geometry, material);
-        cell.position.copy(normal).multiplyScalar(0.71);
+        cell.position.copy(normal).multiplyScalar(0.56);
         cell.quaternion.setFromUnitVectors(up, normal);
         group.add(cell);
       }
     }
-    this.effect(group, 0.54, (t) => {
+    const magicTex = getKenneyTexture('magic_05.png') ?? getKenneyTexture('circle_05.png');
+    if (magicTex) {
+      const sealGeo = new THREE.PlaneGeometry(1.15, 1.15);
+      const sealMat = new THREE.MeshBasicMaterial({ map: magicTex, color, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+      const seal = new THREE.Mesh(sealGeo, sealMat);
+      seal.rotation.x = -Math.PI / 2;
+      seal.position.y = 0.02;
+      group.add(seal);
+    }
+    this.effect(group, 0.64, (t) => {
       group.scale.setScalar(0.68 + Math.min(t * 2, 0.42));
+      group.rotation.y = t * 1.4;
       material.opacity = 0.8 * Math.sin(Math.PI * t ** 0.65);
     }, () => { geometry.dispose(); material.dispose(); });
   }

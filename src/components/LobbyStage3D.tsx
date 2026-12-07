@@ -1,7 +1,6 @@
-import React, { Component, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { Component, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { Environment } from '@react-three/drei';
-import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing';
 import { useReducedMotion } from 'framer-motion';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -28,8 +27,6 @@ function loadCachedGltf(url: string): Promise<THREE.Group | null> {
   return p;
 }
 
-const lobbyTexLoader = new THREE.TextureLoader();
-
 class WebGLBoundary extends Component<{ children: React.ReactNode }, { hasError: boolean }> {
   state = { hasError: false };
   static getDerivedStateFromError() {
@@ -52,15 +49,6 @@ const FACTION_LIGHT_COLORS: Record<Exclude<FactionId, 'classic'>, string> = {
 const Studio32PieceBoard: React.FC<{ faction: Exclude<FactionId, 'classic'> }> = ({ faction }) => {
   const boardRef = useRef<THREE.Group | null>(null);
   const tilesRef = useRef<THREE.InstancedMesh | null>(null);
-
-  const stoneTex = useMemo(() => {
-    if (typeof window === 'undefined') return null;
-    const t = lobbyTexLoader.load('/assets/textures/board/slate_floor_diff_4k.jpg');
-    t.wrapS = THREE.RepeatWrapping;
-    t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(2, 2);
-    return t;
-  }, []);
 
   useLayoutEffect(() => {
     const tiles = tilesRef.current;
@@ -102,15 +90,14 @@ const Studio32PieceBoard: React.FC<{ faction: Exclude<FactionId, 'classic'> }> =
       <directionalLight position={[6, 10, 5]} intensity={1.85} color="#F4F1EA" />
       <directionalLight position={[-6, 7, -5]} intensity={1.15} color={FACTION_LIGHT_COLORS[faction]} />
 
-      <group ref={boardRef} position={[1.1, -1.05, -1.6]} rotation={[0.14, -0.34, 0]} scale={[0.72, 0.72, 0.72]}>
+      <group ref={boardRef} position={[1.35, -0.85, -1.2]} rotation={[0.24, -0.34, 0]} scale={[0.74, 0.74, 0.74]}>
         {/* Volcanic stone mineral pedestal */}
         <mesh position={[0, -0.34, 0]} receiveShadow>
           <boxGeometry args={[9.4, 0.56, 9.4]} />
           <meshStandardMaterial
             color="#181b21"
-            map={stoneTex}
-            metalness={0.22}
-            roughness={0.58}
+            metalness={0.28}
+            roughness={0.52}
           />
         </mesh>
 
@@ -119,11 +106,13 @@ const Studio32PieceBoard: React.FC<{ faction: Exclude<FactionId, 'classic'> }> =
           <meshStandardMaterial metalness={0.12} roughness={0.42} />
         </instancedMesh>
 
-        {pieces.map((p) => (
-          <group key={p.key} position={p.pos}>
-            <DynamicPieceLoader faction={faction} pieceType={p.type} color={p.color} />
-          </group>
-        ))}
+        <Suspense fallback={null}>
+          {pieces.map((p) => (
+            <group key={p.key} position={p.pos}>
+              <DynamicPieceLoader faction={faction} pieceType={p.type} color={p.color} />
+            </group>
+          ))}
+        </Suspense>
       </group>
     </>
   );
@@ -220,7 +209,7 @@ const CampaignTerrain3D: React.FC<{ faction: Exclude<FactionId, 'classic'>; chap
       <directionalLight position={[6, 9, 4]} intensity={1.7} color="#F4F1EA" />
       <pointLight position={[0, 4, 2]} intensity={8} distance={20} color={accent} />
 
-      <group ref={terrainRef} position={[1.2, -1.2, -1.4]} rotation={[0.18, -0.12, 0]}>
+      <group ref={terrainRef} position={[1.2, -1.5, -2.2]} rotation={[0.2, -0.12, 0]}>
         <mesh geometry={terrainGeo} receiveShadow>
           <meshStandardMaterial
             color={chapter === 2 ? '#231f1b' : chapter === 3 ? '#131d1a' : '#161b24'}
@@ -229,9 +218,11 @@ const CampaignTerrain3D: React.FC<{ faction: Exclude<FactionId, 'classic'>; chap
           />
         </mesh>
         <mesh geometry={terrainGeo} position={[0, 0.015, 0]}>
-          <meshBasicMaterial color={accent} wireframe transparent opacity={0.14} />
+          <meshBasicMaterial color={accent} wireframe transparent opacity={0.09} />
         </mesh>
-        {propsGroup && <primitive object={propsGroup} />}
+        <Suspense fallback={null}>
+          {propsGroup && <primitive object={propsGroup} />}
+        </Suspense>
       </group>
     </>
   );
@@ -253,7 +244,7 @@ export const LobbyStage3D: React.FC<LobbyStage3DProps> = ({
         <Canvas
           dpr={[1, 1.5]}
           frameloop={reducedMotion ? 'demand' : 'always'}
-          camera={{ position: [0, 2.2, 7.6], fov: 42 }}
+          camera={{ position: [0, 3.6, 8.6], fov: 42 }}
           gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
           onCreated={({ gl }) => {
             gl.toneMappingExposure = 0.88;
@@ -264,13 +255,9 @@ export const LobbyStage3D: React.FC<LobbyStage3DProps> = ({
           ) : (
             <CampaignTerrain3D faction={faction} chapter={chapter} />
           )}
-          <Environment files="/assets/hdri/photo_studio_loft_hall_4k.exr" environmentIntensity={0.62} />
-          {!reducedMotion && (
-            <EffectComposer>
-              <Bloom intensity={0.25} luminanceThreshold={1.45} luminanceSmoothing={0.25} mipmapBlur />
-              <Vignette eskil={false} offset={0.28} darkness={0.58} />
-            </EffectComposer>
-          )}
+          <Suspense fallback={null}>
+            <Environment files="/assets/hdri/photo_studio_loft_hall_4k.exr" environmentIntensity={0.62} />
+          </Suspense>
         </Canvas>
       </WebGLBoundary>
     </div>

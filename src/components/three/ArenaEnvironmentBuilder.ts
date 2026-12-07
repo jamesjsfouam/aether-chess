@@ -137,10 +137,10 @@ export function buildArenaEnvironment(
     dais.receiveShadow = true;
     group.add(dais);
 
-    // Imported real Sci-Fi orbital beacons flanking the citadel
-    attachArenaProp(group, '/assets/arenas/orbital/orbital_beacon.glb', 1.35, [
-      { x: -5.6, y: -0.18, z: -5.2, rotY: Math.PI / 4 },
-      { x: 5.6, y: -0.18, z: -5.2, rotY: -Math.PI / 4 },
+    // Modular SciFi MegaKit perimeter pylons (clean architectural columns, zero floating skulls)
+    attachArenaProp(group, '/assets/models/arenas/horizonte/Column_Hollow.gltf', 3.4, [
+      { x: -5.8, y: -0.2, z: -5.4, rotY: Math.PI / 4 },
+      { x: 5.8, y: -0.2, z: -5.4, rotY: -Math.PI / 4 },
     ]);
 
     const rimGlow = new THREE.Mesh(
