@@ -652,6 +652,30 @@ export const ChessBoard3D = memo(function ChessBoard3D({
 
     const from = boardToWorld(meta.deliveringSquare.row, meta.deliveringSquare.col);
     const to = boardToWorld(meta.defeatedKingSquare.row, meta.defeatedKingSquare.col);
+    const camera = cameraRef.current;
+    const controls = controlsRef.current;
+    const originalCameraPosition = camera?.position.clone() ?? null;
+    const originalCameraTarget = controls?.target.clone() ?? new THREE.Vector3(0, 0, 0);
+    const originalControlsEnabled = controls?.enabled ?? false;
+    const closeTarget = new THREE.Vector3((from.x + to.x) * 0.5, 0.42, (from.z + to.z) * 0.5);
+    const originalHorizontal = originalCameraPosition
+      ? new THREE.Vector3(
+          originalCameraPosition.x - originalCameraTarget.x,
+          0,
+          originalCameraPosition.z - originalCameraTarget.z
+        )
+      : new THREE.Vector3(0, 0, 1);
+    const attackLine = new THREE.Vector3(to.x - from.x, 0, to.z - from.z).normalize();
+    const preferredSide = new THREE.Vector3(-attackLine.z, 0, attackLine.x);
+    if (originalHorizontal.lengthSq() > 0.05 && preferredSide.dot(originalHorizontal) < 0) {
+      preferredSide.negate();
+    }
+    const closeDirection = preferredSide.setLength(0.68);
+    closeDirection.y = 0.73;
+    closeDirection.normalize();
+    const closeDistance = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 8.2 : 6.0;
+    const closePosition = closeTarget.clone().add(closeDirection.multiplyScalar(closeDistance));
+    if (controls) controls.enabled = false;
     const attacker = displayBoard[meta.deliveringSquare.row]?.[meta.deliveringSquare.col];
     const king = displayBoard[meta.defeatedKingSquare.row]?.[meta.defeatedKingSquare.col];
     const attackerMesh = attacker && pieceMeshesRef.current.get(attacker.id);
@@ -681,10 +705,42 @@ export const ChessBoard3D = memo(function ChessBoard3D({
       }
     };
 
+    const restoreCamera = () => {
+      if (!camera || !controls || !originalCameraPosition) return;
+      camera.position.copy(originalCameraPosition);
+      controls.target.copy(originalCameraTarget);
+      camera.lookAt(originalCameraTarget);
+      controls.enabled = originalControlsEnabled;
+      controls.update();
+      shakeRef.current = 0;
+    };
+
     const time = performance.now();
     const tick = (now: number) => {
+      const elapsed = now - time;
+      if (camera && controls && originalCameraPosition) {
+        const cinematicDuration = reduced ? 1550 : 3450;
+        const zoomIn = THREE.MathUtils.smoothstep(elapsed, 0, reduced ? 420 : 850);
+        const pullOut = 1 - THREE.MathUtils.smoothstep(
+          elapsed,
+          cinematicDuration - (reduced ? 420 : 760),
+          cinematicDuration
+        );
+        const shotAmount = Math.min(zoomIn, pullOut);
+        const orbitAmount = reduced
+          ? 0
+          : 0.24 * THREE.MathUtils.smoothstep(elapsed, 700, 2200);
+        const orbitOffset = closePosition.clone().sub(closeTarget)
+          .applyAxisAngle(new THREE.Vector3(0, 1, 0), orbitAmount);
+        const shotPosition = closeTarget.clone().add(orbitOffset);
+        const shotTarget = originalCameraTarget.clone().lerp(closeTarget, shotAmount);
+        camera.position.copy(originalCameraPosition).lerp(shotPosition, shotAmount);
+        controls.target.copy(shotTarget);
+        camera.lookAt(shotTarget);
+        controls.update();
+      }
       // The mating piece's real move settles before the execution begins.
-      const p = THREE.MathUtils.clamp((now - time - 800) / 1700, 0, 1);
+      const p = THREE.MathUtils.clamp((elapsed - 800) / 1700, 0, 1);
       if (p > 0 && attackerMesh && !reduced) {
         attackerMesh.userData.executing = true;
         const t = p < 0.45 ? p / 0.45 : (1 - p) / 0.55;
@@ -700,7 +756,10 @@ export const ChessBoard3D = memo(function ChessBoard3D({
       if (p >= 0.38 && !struck) {
         struck = true;
         void getFinisherSpec(meta.faction, meta.deliveringPiece).playAudio().catch(() => {});
-        if (!reduced) effects.finishingImpact(meta.faction, meta.deliveringPiece, from, to);
+        if (!reduced) {
+          effects.finishingImpact(meta.faction, meta.deliveringPiece, from, to);
+          if (shakeEnabled.current) shakeRef.current = 0.24;
+        }
       }
       if (kingMesh && p >= 0.38 && !reduced) {
         kingMesh.userData.executing = true;
@@ -710,11 +769,12 @@ export const ChessBoard3D = memo(function ChessBoard3D({
         if (meta.faction !== 'medieval') kingMesh.scale.setScalar(1 - 0.78 * impact);
         if (impact === 1 && meta.faction !== 'medieval') kingMesh.visible = false;
       }
-      if (now - time < (reduced ? 1550 : 3450)) {
+      if (elapsed < (reduced ? 1550 : 3450)) {
         frame = requestAnimationFrame(tick);
       } else {
         resetAttacker();
         resetKing();
+        restoreCamera();
         onCheckmateCinematicComplete?.();
       }
     };
@@ -724,6 +784,7 @@ export const ChessBoard3D = memo(function ChessBoard3D({
       effects.clear();
       resetAttacker();
       resetKing();
+      restoreCamera();
     };
   }, [checkmateCinematicActive, activeCheckmateMeta, displayBoard, isViewingHistory, onCheckmateCinematicComplete]);
 

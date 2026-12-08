@@ -70,6 +70,9 @@ export const CheckmateCinemaStage3D: React.FC<CheckmateCinemaStage3DProps> = ({
       onCompleteRef.current?.();
     };
 
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const sequenceDuration = reducedMotion ? Math.min(durationMs, 1800) : durationMs;
+    const attackDuration = reducedMotion ? 760 : 1580;
     const width = container.clientWidth || window.innerWidth || 1280;
     const height = container.clientHeight || window.innerHeight || 720;
 
@@ -203,6 +206,22 @@ export const CheckmateCinemaStage3D: React.FC<CheckmateCinemaStage3DProps> = ({
     shockRing.position.set(kingTarget.x, 0.05, kingTarget.z);
     scene.add(shockRing);
 
+    const secondRingGeo = new THREE.TorusGeometry(0.32, 0.025, 10, 48);
+    const secondRingMat = new THREE.MeshBasicMaterial({
+      color: beamHex,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const secondRing = new THREE.Mesh(secondRingGeo, secondRingMat);
+    secondRing.rotation.x = Math.PI / 2;
+    secondRing.position.set(kingTarget.x, 0.07, kingTarget.z);
+    scene.add(secondRing);
+    const impactLight = new THREE.PointLight(beamHex, 0, 18, 1.25);
+    impactLight.position.set(kingTarget.x, 1.35, kingTarget.z);
+    scene.add(impactLight);
+
     // 36 King Shatter Shards
     const shardGeo = new THREE.IcosahedronGeometry(0.08, 0);
     const shards: ShatterShard[] = [];
@@ -258,36 +277,50 @@ export const CheckmateCinemaStage3D: React.FC<CheckmateCinemaStage3DProps> = ({
       const rawDt = Math.min(0.05, (now - prevTime) / 1000);
       prevTime = now;
 
-      const tNorm = Math.min(1, elapsed / durationMs);
-      // Bullet-time 0.35x slow-motion during impact window (1.25s - 2.55s)
-      const inSlowMo = elapsed >= 1250 && elapsed <= 2550;
+      const tNorm = Math.min(1, elapsed / sequenceDuration);
+      const impactDuration = sequenceDuration - attackDuration;
+      // Bullet time holds the hit long enough to read the piece-to-piece impact.
+      const inSlowMo = elapsed >= attackDuration && elapsed <= attackDuration + (reducedMotion ? 420 : 1180);
       const timeScale = inSlowMo ? 0.35 : 1.0;
 
-      // Phase 1 (0 -> 1.25s): Attacker charges toward Enemy King
-      if (elapsed < 1250) {
-        const p = elapsed / 1250;
-        const ease = 1 - Math.pow(1 - p, 3);
+      // Establishing frame, deliberate lunge, then a distinct strike beat.
+      if (elapsed < attackDuration) {
+        const p = elapsed / attackDuration;
+        const travel = THREE.MathUtils.smoothstep(p, 0.08, 0.84);
+        const ease = 1 - Math.pow(1 - travel, 3);
         attackerMesh.position.lerpVectors(attackerStart, attackerStrikePos, ease);
-        attackerMesh.position.y = Math.sin(p * Math.PI) * (attackerPiece === 'n' ? 1.15 : 0.32);
+        attackerMesh.position.y = Math.sin(p * Math.PI) * (attackerPiece === 'n' ? 1.3 : 0.24);
+        if (p > 0.76) {
+          const strike = THREE.MathUtils.smoothstep(p, 0.76, 1);
+          attackerMesh.position.lerp(kingTarget, strike * 0.12);
+          attackerMesh.rotation.z = Math.sin(strike * Math.PI) * 0.12;
+        }
       } else {
         attackerMesh.position.copy(attackerStrikePos);
         attackerMesh.position.y = 0;
       }
 
-      // Phase 2 (1.25s -> 2.55s): Faction Beam & Enemy King Fragmentation at 0.35x speed
-      if (elapsed >= 1250) {
-        const p2 = Math.min(1, (elapsed - 1250) / 1300);
-        if (elapsed >= 1350) {
+      // Phase 2: Faction beam, concentric shockwaves and a readable king shatter.
+      if (elapsed >= attackDuration) {
+        const sinceImpact = elapsed - attackDuration;
+        const p2 = Math.min(1, sinceImpact / impactDuration);
+        if (sinceImpact >= 115) {
           spawnKingShatter();
         }
-        beamMat.opacity = p2 < 0.7 ? 0.92 * Math.sin((p2 / 0.7) * Math.PI) : 0;
-        const beamRadius = Math.max(0.15, 1.35 * (1 - p2 * 0.7));
+        const beamPulse = Math.sin(Math.min(1, sinceImpact / 420) * Math.PI);
+        beamMat.opacity = sinceImpact < 760 ? 0.96 * Math.max(0, beamPulse) : 0;
+        const beamRadius = Math.max(0.12, 1.6 * (1 - p2 * 0.68));
         beamMesh.scale.set(beamRadius, 1, beamRadius);
 
-        ringMat.opacity = Math.max(0, 0.95 * (1 - p2));
-        const ringScale = 1 + p2 * 5.2;
+        ringMat.opacity = Math.max(0, 0.98 * (1 - p2));
+        const ringScale = 1 + p2 * 7.2;
         shockRing.scale.set(ringScale, ringScale, 1);
-        factionPoint.intensity = 3.8 + Math.sin(p2 * Math.PI) * 5.0;
+        const secondPulse = THREE.MathUtils.clamp((sinceImpact - 180) / Math.max(1, impactDuration - 180), 0, 1);
+        secondRingMat.opacity = Math.max(0, 0.8 * (1 - secondPulse));
+        const secondRingScale = 1 + secondPulse * 9.4;
+        secondRing.scale.set(secondRingScale, secondRingScale, 1);
+        factionPoint.intensity = 3.8 + Math.sin(p2 * Math.PI) * 8.0;
+        impactLight.intensity = sinceImpact < 220 ? 54 * (1 - sinceImpact / 220) : 0;
       }
 
       // Update Shatter Shards in 0.35x bullet-time
@@ -305,20 +338,30 @@ export const CheckmateCinemaStage3D: React.FC<CheckmateCinemaStage3DProps> = ({
         s.mesh.rotation.y += s.vry * step;
       }
 
-      // Dramatic Orbital Camera Sweep
-      const orbitAngle = -0.65 + tNorm * 1.45;
-      const camRadius = 3.95 - Math.sin(tNorm * Math.PI) * 0.65;
-      const camHeight = 1.45 + Math.sin(tNorm * Math.PI) * 0.85;
+      // Wide reveal -> aggressive dolly toward the mating pair -> controlled release.
+      const shotTarget = attackerStart.clone().lerp(kingTarget, 0.62);
+      shotTarget.y = 0.48;
+      const pushIn = THREE.MathUtils.smoothstep(elapsed, 180, attackDuration + 60);
+      const pullBack = THREE.MathUtils.smoothstep(elapsed, sequenceDuration - 680, sequenceDuration);
+      const zoom = reducedMotion ? 0.34 * pushIn : Math.max(0, pushIn - pullBack * 0.24);
+      const camRadius = 7.1 - zoom * 3.1;
+      const orbitAngle = 0.82 + tNorm * 0.92;
+      const camHeight = 1.75 + Math.sin(tNorm * Math.PI) * (reducedMotion ? 0.18 : 0.46);
+      const impactShake = !reducedMotion && elapsed >= attackDuration
+        ? Math.max(0, 1 - (elapsed - attackDuration) / 250) * 0.075
+        : 0;
       camera.position.set(
-        kingTarget.x * 0.45 + Math.sin(orbitAngle) * camRadius,
+        shotTarget.x + Math.sin(orbitAngle) * camRadius + Math.sin(elapsed * 0.13) * impactShake,
         camHeight,
-        kingTarget.z * 0.45 + Math.cos(orbitAngle) * camRadius
+        shotTarget.z + Math.cos(orbitAngle) * camRadius
       );
-      camera.lookAt(kingTarget.x * 0.6, 0.55, kingTarget.z * 0.6);
+      camera.fov = reducedMotion ? 38 : 39 - zoom * 7;
+      camera.updateProjectionMatrix();
+      camera.lookAt(shotTarget);
 
       renderer?.render(scene, camera);
 
-      if (elapsed >= durationMs) {
+      if (elapsed >= sequenceDuration) {
         finish();
         return;
       }
@@ -341,6 +384,8 @@ export const CheckmateCinemaStage3D: React.FC<CheckmateCinemaStage3DProps> = ({
       beamMat.dispose();
       ringGeo.dispose();
       ringMat.dispose();
+      secondRingGeo.dispose();
+      secondRingMat.dispose();
       shardGeo.dispose();
       for (const s of shards) {
         (s.mesh.material as THREE.Material).dispose();

@@ -27,6 +27,12 @@ const PIECE_NAME_MAP: Record<PieceType, string> = {
 };
 
 const mp4Cache = new Map<string, boolean>();
+const CINEMA_ACCENTS: Record<FactionId, string> = {
+  future: '#38bdf8',
+  medieval: '#f59e0b',
+  alien: '#10b981',
+  classic: '#e2e8f0',
+};
 
 export const CheckmateExecutionPlayer: React.FC<CheckmateExecutionPlayerProps> = ({
   faction,
@@ -167,6 +173,30 @@ export const CheckmateExecutionPlayer: React.FC<CheckmateExecutionPlayerProps> =
           />
         </div>
       ))}
+
+      {fullscreen && (
+        <div className="pointer-events-none absolute inset-0 z-[15] overflow-hidden" aria-hidden="true">
+          <div
+            className="absolute inset-0"
+            style={{
+              background: `radial-gradient(ellipse at 50% 48%, transparent 34%, rgba(3, 5, 10, 0.48) 100%), linear-gradient(90deg, ${CINEMA_ACCENTS[faction]}13, transparent 24%, transparent 76%, ${CINEMA_ACCENTS[faction]}13)`,
+            }}
+          />
+          <div
+            className="cinema-matte-top absolute inset-x-0 top-0 h-[clamp(30px,6.5vh,68px)] border-b bg-[#05070b]/95 shadow-[0_8px_32px_rgba(0,0,0,0.38)]"
+            style={{ borderColor: `${CINEMA_ACCENTS[faction]}45` }}
+          />
+          <div
+            className="cinema-matte-bottom absolute inset-x-0 bottom-0 h-[clamp(30px,6.5vh,68px)] border-t bg-[#05070b]/95 shadow-[0_-8px_32px_rgba(0,0,0,0.38)]"
+            style={{ borderColor: `${CINEMA_ACCENTS[faction]}45` }}
+          />
+          <div
+            className="absolute inset-x-[9%] top-[6.5vh] h-px opacity-45"
+            style={{ background: `linear-gradient(90deg, transparent, ${CINEMA_ACCENTS[faction]}, transparent)` }}
+          />
+          <div className="cinema-impact-flash absolute inset-0 bg-white mix-blend-screen" />
+        </div>
+      )}
 
       {/* Cinematic Top-Left Callout */}
       <div className="pointer-events-none absolute top-5 left-5 z-20 rounded-xl border border-white/12 bg-slate-950/75 px-4 py-2.5 backdrop-blur-md">
