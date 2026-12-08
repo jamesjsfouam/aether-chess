@@ -24,7 +24,6 @@ import { SettingsModal } from './components/SettingsModal';
 import { AscensionTowerView } from './components/AscensionTowerView';
 import { mapDifficultyIdToTier, toV6Faction } from './config/balanceConfig';
 import { createDefaultSurvivingRoster, getPerkEffectiveValue, type TowerRunState } from './game/perksEngine';
-import { applyMatchStartPerksToBoard, createTacticalContext } from './game/chessEngine';
 import { evaluatePosition, findBestAIMove } from './game/aiEngine';
 import { VSScreen } from './components/VSScreen';
 import { CheckmateOverlay } from './components/fx/CheckmateOverlay';
@@ -985,9 +984,10 @@ export function App() {
         overpoweredSlots: runToPlay.overpoweredSlots,
         blackFaction: floorDef.faction,
         isBossOverpowered: floorDef.isBossOverpowered,
+        activePerks: runToPlay.activePerks,
       }
     );
-    setGameState(applyMatchStartPerksToBoard(fresh, createTacticalContext(runToPlay.activePerks)));
+    setGameState(fresh);
     setViewPlyIndex(null);
     setSelectedSquare(null);
     setInspectedSquare(null);

@@ -4,7 +4,7 @@ import {
   isKingInCheck,
   projectSearchMove,
 } from '../engine/chessRules';
-import { computeZobristHash } from '../engine/zobrist';
+import { computeSearchHash } from '../engine/zobrist';
 import {
   AI_DIFFICULTY_PROFILES,
   type AIDifficultyProfile,
@@ -105,6 +105,17 @@ function getShieldValueCp(type: PieceType): number {
   return 160;
 }
 
+export function evaluateTacticalResources(state: GameState, energy = state.tacticalContext?.energy): number {
+  if (!energy) return 0;
+  let score = (energy.w - energy.b) * 22;
+  for (const rank of state.board) {
+    for (const piece of rank) {
+      if (piece?.cooldown) score += (piece.color === 'w' ? -1 : 1) * piece.cooldown * 8;
+    }
+  }
+  return score;
+}
+
 /**
  * Faction-, shield-, energy-, and stun-aware position evaluator.
  * Returns centipawns from `perspective` color's point of view.
@@ -153,9 +164,7 @@ export function evaluatePosition(
     }
   }
 
-  if (options.energy) {
-    whiteScore += (options.energy.w - options.energy.b) * 22;
-  }
+  whiteScore += evaluateTacticalResources(state, options.energy);
 
   return perspective === 'w' ? whiteScore : -whiteScore;
 }
@@ -234,14 +243,15 @@ function quiescence(
     state,
     getAllLegalMoves(state, perspective).filter((m) => {
       const target = state.board[m.to.row]?.[m.to.col];
-      return Boolean(target && (target.shieldCharges ?? 0) === 0);
+      return Boolean(m.isEnPassant || (target && target.color !== perspective && (target.shieldCharges ?? 0) === 0));
     })
   );
 
-  const opp: Color = perspective === 'w' ? 'b' : 'w';
   for (const move of captures.slice(0, 8)) {
     const next = projectSearchMove(state, move);
-    const score = -quiescence(next, -beta, -localAlpha, opp, qDepth - 1, options);
+    const score = next.turn === perspective
+      ? quiescence(next, localAlpha, beta, next.turn, qDepth - 1, options)
+      : -quiescence(next, -beta, -localAlpha, next.turn, qDepth - 1, options);
     if (score >= beta) return beta;
     if (score > localAlpha) localAlpha = score;
   }
@@ -259,7 +269,7 @@ function negamax(
   tt: Map<string, TTEntry>,
   options: EvaluatePositionOptions
 ): number {
-  const hash = computeZobristHash(state);
+  const hash = computeSearchHash(state);
   const cached = tt.get(hash);
   if (cached && cached.depth >= depth) {
     if (cached.flag === 'exact') return cached.score;
@@ -284,23 +294,15 @@ function negamax(
   }
 
   const ordered = orderMoves(state, legalMoves, cached?.bestMove);
-  const opp: Color = perspective === 'w' ? 'b' : 'w';
   let bestScore = -Infinity;
   let bestMove = ordered[0];
   const origAlpha = alpha;
 
   for (const move of ordered) {
     const next = projectSearchMove(state, move);
-    const score = -negamax(
-      next,
-      depth - 1,
-      -beta,
-      -alpha,
-      opp,
-      profile,
-      tt,
-      options
-    );
+    const score = next.turn === perspective
+      ? negamax(next, depth - 1, alpha, beta, next.turn, profile, tt, options)
+      : -negamax(next, depth - 1, -beta, -alpha, next.turn, profile, tt, options);
     if (score > bestScore) {
       bestScore = score;
       bestMove = move;
@@ -352,19 +354,19 @@ export function findBestAIMove(
 
   for (let d = 1; d <= profile.depth; d++) {
     const ordered = orderMoves(state, legalMoves, bestMove);
-    const opp: Color = color === 'w' ? 'b' : 'w';
     let iterBestMove = ordered[0];
     let iterBestScore = -Infinity;
 
     for (const move of ordered) {
       evaluatedNodes += 1;
       const next = projectSearchMove(state, move);
-      let score = -negamax(
-        cloneGameState(next),
+      const child = cloneGameState(next);
+      let score = (next.turn === color ? 1 : -1) * negamax(
+        child,
         d - 1,
         -100_000,
         100_000,
-        opp,
+        next.turn,
         profile,
         tt,
         evalOptions

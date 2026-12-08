@@ -72,6 +72,19 @@ export function computeZobristHash(state: GameState): string {
   return key + enPassant + hazards + eggs + lasers + (bonus ? `/b${bonus.kind}${bonus.from.row}${bonus.from.col}` : '');
 }
 
+export function computeSearchHash(state: GameState): string {
+  const context = state.tacticalContext;
+  const tactical = context ? (['w', 'b'] as const).map((color) => [
+    context.energy[color], context.veloSoberanoUsed[color] ? 1 : 0,
+    context.furiaBastionUsed[color] ? 1 : 0, context.royalDecreeUsed?.[color] ? 1 : 0,
+    context.recyclingUsed?.[color] ? 1 : 0, context.recycledReserve[color].join(''),
+    context.turnsWithoutLoss[color], context.bishopMovesCount[color] % 2,
+  ].join(':')).join('/') : '';
+  const tacticalKey = context ? `/t${Math.min(context.turnCount, 9)}:${context.turnCount % 24}/${tactical}` : '';
+  const bossKey = state.bossInitialMaterial ? `/p${state.bossPhase}` : '';
+  return computeZobristHash(state) + tacticalKey + bossKey;
+}
+
 export function buildPositionHistoryHashes(state: GameState): string[] {
   const len = state.boardHistory.length;
   if (len === 0) {

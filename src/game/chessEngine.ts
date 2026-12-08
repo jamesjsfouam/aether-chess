@@ -247,7 +247,8 @@ function addEnergy(
 export function resolveTurnPipeline(
   state: GameState,
   move: LegalMove,
-  context: TacticalTurnContext
+  context: TacticalTurnContext,
+  project?: (next: GameState) => GameState
 ): ResolveTurnResult {
   const events: PipelineEvent[] = [];
   const nextContext: TacticalTurnContext = {
@@ -305,7 +306,7 @@ export function resolveTurnPipeline(
 
   const hasRefractLens =
     originPiece.type === 'b' && (moverPerks.lente_refractaria ?? 0) > 0;
-  const legalMoves = hasRefractLens
+  const legalMoves = project ? [move] : hasRefractLens
     ? getBishopMovesWithRefraction(state, move.from, true)
     : getLegalMovesForSquare(state, move.from);
 
@@ -348,27 +349,6 @@ export function resolveTurnPipeline(
       targetSquare: matchedMove.to,
       message: 'La cúpula absorbió el impacto.',
     });
-  }
-
-  // Check if opponent's King received check and has velo_soberano 1/1
-  if (
-    isKingInCheck(nextState, enemyColor) &&
-    (enemyPerks.velo_soberano ?? 0) > 0 &&
-    !nextContext.veloSoberanoUsed[enemyColor]
-  ) {
-    const enemyKingCoord = findKing(nextState.board, enemyColor);
-    if (enemyKingCoord) {
-      const king = nextState.board[enemyKingCoord.row][enemyKingCoord.col];
-      if (king) {
-        king.shieldCharges = Math.max(king.shieldCharges ?? 0, 1);
-        nextContext.veloSoberanoUsed[enemyColor] = true;
-        events.push({
-          type: 'on_velo_soberano_triggered',
-          square: enemyKingCoord,
-          message: 'Velo Soberano interceptó el primer jaque (+1 Escudo al Rey).',
-        });
-      }
-    }
   }
 
   // Energy generation
@@ -500,7 +480,15 @@ export function resolveTurnPipeline(
 
   // STAGE 5: on_turn_end
   if (!nextState.pendingBonusMove) applyTurnEndTickToBoard(nextState, nextContext, moverColor, events);
-  const result = finishResolvedMove(state, nextState, matchedMove);
+  const result = project ? project(nextState) : finishResolvedMove(state, nextState, matchedMove);
+  const resolvedContext = result.tacticalContext ?? nextContext;
+  if (!context.veloSoberanoUsed[enemyColor] && resolvedContext.veloSoberanoUsed[enemyColor]) {
+    events.push({
+      type: 'on_velo_soberano_triggered',
+      square: findKing(result.board, enemyColor) ?? undefined,
+      message: 'Velo Soberano otorgó 1 carga de Escudo al Rey al recibir jaque.',
+    });
+  }
 
   // STAGE 6: on_match_status_check
   events.push({
@@ -513,8 +501,21 @@ export function resolveTurnPipeline(
     notation: nextState.moveHistory[nextState.moveHistory.length - 1]?.notation,
     shieldBlocked,
     state: result,
-    context: nextContext,
+    context: resolvedContext,
     events,
+  };
+}
+
+export function applySovereignVeil(state: GameState, color: Color): void {
+  const context = state.tacticalContext;
+  if (!context?.activePerks[color].velo_soberano || context.veloSoberanoUsed[color]) return;
+  const square = findKing(state.board, color);
+  if (!square || !isKingInCheck(state, color)) return;
+  const king = state.board[square.row][square.col]!;
+  king.shieldCharges = Math.max(king.shieldCharges ?? 0, 1);
+  state.tacticalContext = {
+    ...context,
+    veloSoberanoUsed: { ...context.veloSoberanoUsed, [color]: true },
   };
 }
 
@@ -629,33 +630,36 @@ function applyTurnEndTickToBoard(
 
   // Perk: linea_de_fuego (2 connected rooks regenerate 1 shield every 6 turns)
   if ((perks.linea_de_fuego ?? 0) > 0 && rooks.length >= 2 && completedTurns % 6 === 0) {
-    const [r1, r2] = rooks;
-    const sameRow = r1.row === r2.row;
-    const sameCol = r1.col === r2.col;
-    if (sameRow || sameCol) {
-      let clear = true;
-      const dr = Math.sign(r2.row - r1.row);
-      const dc = Math.sign(r2.col - r1.col);
-      let rr = r1.row + dr;
-      let cc = r1.col + dc;
-      while (rr !== r2.row || cc !== r2.col) {
-        if (state.board[rr][cc]) {
-          clear = false;
-          break;
+    const connected = new Set<Coord>();
+    for (const [index, first] of rooks.entries()) {
+      for (const second of rooks.slice(index + 1)) {
+        if (first.row !== second.row && first.col !== second.col) continue;
+        const dr = Math.sign(second.row - first.row);
+        const dc = Math.sign(second.col - first.col);
+        let row = first.row + dr;
+        let col = first.col + dc;
+        while (row !== second.row || col !== second.col) {
+          if (state.board[row][col] || state.hazards.some((hazard) =>
+            hazard.row === row && hazard.col === col && (hazard.kind === 'energy_wall' || hazard.kind === 'fire')
+          )) break;
+          row += dr;
+          col += dc;
         }
-        rr += dr;
-        cc += dc;
-      }
-      if (clear) {
-        for (const rc of [r1, r2]) {
-          const rook = state.board[rc.row][rc.col];
-          if (rook) rook.shieldCharges = Math.min(3, (rook.shieldCharges ?? 0) + 1);
+        if (row === second.row && col === second.col) {
+          connected.add(first);
+          connected.add(second);
         }
-        events.push({
-          type: 'on_perk_triggered',
-          message: 'Línea de Fuego regeneró +1 Escudo en ambas Torres.',
-        });
       }
+    }
+    for (const { row, col } of connected) {
+      const rook = state.board[row][col]!;
+      rook.shieldCharges = Math.min(3, (rook.shieldCharges ?? 0) + 1);
+    }
+    if (connected.size > 0) {
+      events.push({
+        type: 'on_perk_triggered',
+        message: 'Línea de Fuego regeneró +1 Escudo en las Torres conectadas.',
+      });
     }
   }
 

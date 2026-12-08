@@ -41,9 +41,12 @@ try {
     applyPerkSelection,
     rollPerkChoices,
     PERKS_CATALOG,
+    PERKS_BY_ID,
+    V6_TOWER_FLOORS,
     getAll18AbilityEntries,
     evaluatePosition,
     findBestAIMove,
+    evaluateTacticalResources,
     AI_DIFFICULTY_PROFILES,
   } = mod;
 
@@ -172,9 +175,9 @@ try {
     console.log('PASS TEST 4: Filtro por Piezas Vivas (0 Alfiles / 0 Caballos excluidos).');
   }
 
-  // TEST 5: Equilibrio de IA, 18 habilidades, 24 perks y valoración de escudos
+  // TEST 5: Equilibrio de IA, 18 habilidades, 25 perks y valoración de escudos
   {
-    assert.equal(PERKS_CATALOG.length, 24, 'El catálogo debe tener exactamente 24 perks');
+    assert.equal(PERKS_CATALOG.length, 25, 'El catálogo debe tener exactamente 25 perks');
     const abilities = getAll18AbilityEntries();
     assert.equal(abilities.length, 18, 'balanceConfig debe definir exactamente 18 habilidades');
     for (const ab of abilities) {
@@ -197,10 +200,10 @@ try {
 
     const searchRes = findBestAIMove(unshielded, 2);
     assert.ok(searchRes.move !== null, 'La IA Nivel 2 debe devolver una jugada legal válida');
-    console.log('PASS TEST 5: Equilibrio de 18 habilidades, 24 perks e IA consciente de escudos (+160 cp).');
+    console.log('PASS TEST 5: Equilibrio de 18 habilidades, 25 perks e IA consciente de escudos (+160 cp).');
   }
 
-  const { executeMove, getAllLegalMoves, skipBonusMove } = await vite.ssrLoadModule(
+  const { createInitialGameState, executeMove, getAllLegalMoves, projectSearchMove, skipBonusMove } = await vite.ssrLoadModule(
     path.join(ROOT, 'src/engine/chessRules.ts')
   );
   const play = (state, fromRow, fromCol, toRow, toCol) => {
@@ -320,6 +323,106 @@ try {
       assert.equal(result.profile.elo, elo);
       assert.ok(result.evaluatedNodes > 0);
       assert.ok(legal.some((move) => JSON.stringify(move) === JSON.stringify(result.move)), `Elo ${elo}`);
+    }
+  }
+
+  {
+    const perk = PERKS_BY_ID.velo_soberano;
+    assert.equal(perk.scope, 'king');
+    assert.equal(perk.stacking, 'unique');
+    assert.equal(perk.maxStacks, 1);
+    const run = createInitialTowerRunState('valdris', 'VELO');
+    run.activePerks = Object.fromEntries(PERKS_CATALOG.filter((p) => p.id !== perk.id)
+      .map((p) => [p.id, p.maxStacks]));
+    assert.ok(rollPerkChoices(run).some((choice) => choice.perk.id === perk.id));
+    const withoutKing = { ...run, survivingRoster: { ...run.survivingRoster, king: 0 } };
+    assert.ok(rollPerkChoices(withoutKing).every((choice) => choice.perk.id !== perk.id));
+    const picked = applyPerkSelection(run, perk.id);
+    assert.equal(applyPerkSelection(picked, perk.id), picked);
+    assert.ok(rollPerkChoices(picked).every((choice) => choice.perk.id !== perk.id));
+
+    const state = position({}, [['w', 'r', 3, 0], ['w', 'r', 2, 0]], { velo_soberano: 1 });
+    const check = play(state, 3, 0, 3, 4);
+    assert.equal(check.status, 'check');
+    assert.equal(check.board[0][4].shieldCharges, 1);
+    assert.equal(check.tacticalContext.veloSoberanoUsed.b, true);
+    assert.equal(state.tacticalContext.veloSoberanoUsed.b, false);
+    const escaped = play(check, 0, 4, 0, 5);
+    escaped.board[0][5].shieldCharges = 0;
+    const secondCheck = play(escaped, 2, 0, 2, 5);
+    assert.equal(secondCheck.status, 'check');
+    assert.equal(secondCheck.board[0][5].shieldCharges, 0);
+    const fresh = applyMatchStartPerksToBoard(state, createTacticalContext({}, { velo_soberano: 1 }));
+    assert.equal(play(fresh, 3, 0, 3, 4).board[0][4].shieldCharges, 1);
+  }
+
+  {
+    const deck = createV6InitialMatchState('future').deck;
+    for (const floor of V6_TOWER_FLOORS) {
+      const match = createInitialGameState(deck, 'tactical', 'boss1', {
+        floor: floor.floor, relics: [], activePerks: { egida_vanguardia: 1 },
+      });
+      const enemyPerks = match.tacticalContext.activePerks.b;
+      assert.equal(Object.keys(enemyPerks).length, floor.enemyPerkCount);
+      assert.ok(Object.keys(enemyPerks).every((id) => PERKS_BY_ID[id]));
+      assert.equal(match.board[6][0].shieldCharges, 1);
+      if (floor.floor === 4) assert.equal(match.board[0][0].shieldCharges, 1);
+      if (floor.floor === 8) assert.ok(match.bossInitialMaterial > 0);
+    }
+
+    const state = position({}, [['w', 'r', 5, 0], ['b', 'p', 2, 0], ['b', 'q', 1, 6]]);
+    state.bossInitialMaterial = 2000;
+    state.board[1][6].cooldown = 2;
+    state.board[5][0].cooldown = 2;
+    const equal = play(state, 5, 0, 4, 0);
+    assert.equal(equal.bossPhase, 1, 'Al 50% exacto sigue en fase 1');
+    const capture = { from: { row: 5, col: 0 }, to: { row: 2, col: 0 } };
+    const next = play(state, 5, 0, 2, 0);
+    const projected = projectSearchMove(state, capture);
+    for (const result of [next, projected]) {
+      assert.equal(result.bossPhase, 2);
+      assert.equal(result.tacticalContext.energy.b, state.tacticalContext.energy.b + 2);
+      assert.equal(result.board[1][6].cooldown, 1);
+      assert.equal(result.board[2][0].cooldown, 2);
+      assert.equal(result.board[0][4].cooldown, 0);
+    }
+    assert.equal(next.lastEvent.type, 'boss_phase2');
+    const withoutBonus = {
+      ...projected,
+      board: projected.board.map((rank) => rank.map((piece) => piece?.id === state.board[1][6].id
+        ? { ...piece, cooldown: 2 } : piece)),
+      tacticalContext: { ...projected.tacticalContext, energy: { ...projected.tacticalContext.energy, b: state.tacticalContext.energy.b } },
+    };
+    assert.ok(evaluateTacticalResources(projected) < evaluateTacticalResources(withoutBonus));
+    const { runAetherSearch } = await vite.ssrLoadModule(path.join(ROOT, 'src/engine/AetherEngine.worker.ts'));
+    const reply = runAetherSearch({ id: 1, state: next, difficulty: 'lvl2', isBossMode: true });
+    assert.ok(getAllLegalMoves(next, 'b').some((move) => JSON.stringify(move) === JSON.stringify(reply.bestMove)));
+    assert.equal(state.bossPhase, 1);
+    assert.equal(state.board[1][6].cooldown, 2);
+    const continued = play(next, 1, 6, 1, 7);
+    assert.equal(continued.tacticalContext.energy.b, next.tacticalContext.energy.b + ENERGY_ECONOMY.perTurnCompleted);
+    assert.equal(continued.board[1][7].cooldown, 1);
+  }
+
+  {
+    for (const color of ['w', 'b']) {
+      const row = color === 'w' ? 5 : 2;
+      const opponent = color === 'w' ? 'b' : 'w';
+      const state = position(color === 'w' ? { linea_de_fuego: 1 } : {}, [
+        [color, 'r', row - 1, 0], [color, 'r', row, 1], [color, 'r', row, 6],
+        [color, 'n', row + 1, 0], [opponent, 'p', 3, 7],
+      ], color === 'b' ? { linea_de_fuego: 1 } : {});
+      state.turn = color;
+      state.tacticalContext.turnCount = color === 'w' ? 11 : 12;
+      state.board[row][6].shieldCharges = 3;
+      const early = { ...state, tacticalContext: { ...state.tacticalContext, turnCount: state.tacticalContext.turnCount - 2 } };
+      assert.equal(play(early, row + 1, 0, row - 1, 1).board[row][1].shieldCharges, undefined);
+      const blocked = { ...state, hazards: [{ kind: 'energy_wall', row, col: 3, turnsRemaining: 2 }] };
+      assert.equal(play(blocked, row + 1, 0, row - 1, 1).board[row][1].shieldCharges, undefined);
+      const linked = play(state, row + 1, 0, row - 1, 1);
+      assert.equal(linked.board[row][1].shieldCharges, 1);
+      assert.equal(linked.board[row][6].shieldCharges, 3);
+      assert.equal(linked.board[row - 1][0].shieldCharges, undefined);
     }
   }
 

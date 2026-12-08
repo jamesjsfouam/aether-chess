@@ -1,3 +1,4 @@
+import { evaluateTacticalResources } from '../game/aiEngine';
 import {
   applyRawBoardMove,
   evaluateLaserExposure,
@@ -8,7 +9,7 @@ import {
 import { coordsToSquare, coordsToUci } from './fen';
 import { MATERIAL_CP, evaluateBoard } from './aetherEvaluator';
 import { pickOpeningBookMove } from './OpeningBookEngine';
-import { buildPositionHistoryHashes, computeZobristHash } from './zobrist';
+import { buildPositionHistoryHashes, computeSearchHash, computeZobristHash } from './zobrist';
 import type { Color, DifficultyId, GameState, LegalMove } from './types';
 
 export interface AetherSearchRequest {
@@ -94,8 +95,12 @@ function getSearchConfig(difficulty: DifficultyId, isBossMode: boolean): {
   }
 }
 
+function evaluateSearchPosition(state: GameState): number {
+  return evaluateBoard(state) + evaluateTacticalResources(state);
+}
+
 function hashState(state: GameState): string {
-  return computeZobristHash(state);
+  return computeSearchHash(state);
 }
 
 function scoreMoveOrder(
@@ -178,7 +183,7 @@ export function runAetherSearch(req: AetherSearchRequest): AetherSearchResponse 
     ...buildPositionHistoryHashes(rootState),
   ]);
   const rootTurn = rootState.turn;
-  const rootStaticEvalSide = evaluateBoard(rootState) * (rootTurn === 'w' ? 1 : -1);
+  const rootStaticEvalSide = evaluateSearchPosition(rootState) * (rootTurn === 'w' ? 1 : -1);
   const drawScoreForRoot =
     rootStaticEvalSide > 150 ? -15 : rootStaticEvalSide < -150 ? 15 : 0;
 
@@ -196,7 +201,7 @@ export function runAetherSearch(req: AetherSearchRequest): AetherSearchResponse 
     }
 
     const sideSign = state.turn === 'w' ? 1 : -1;
-    const standPat = evaluateBoard(state) * sideSign;
+    const standPat = evaluateSearchPosition(state) * sideSign;
     if (qDepth <= 0) return standPat;
     const checked = isKingInCheck(state, state.turn);
     if (!checked && !state.pendingBonusMove) {
@@ -240,8 +245,9 @@ export function runAetherSearch(req: AetherSearchRequest): AetherSearchResponse 
       return 0;
     }
 
+    const repetitionKey = computeZobristHash(state);
     const key = hashState(state);
-    if (ply >= 1 && (gameHistoryHashes.has(key) || pathHashes.has(key))) {
+    if (ply >= 1 && (gameHistoryHashes.has(repetitionKey) || pathHashes.has(repetitionKey))) {
       return state.turn === rootTurn ? drawScoreForRoot : -drawScoreForRoot;
     }
 
@@ -262,7 +268,7 @@ export function runAetherSearch(req: AetherSearchRequest): AetherSearchResponse 
     if (depth <= 0) {
       return cfg.useQuiescence
         ? quiescence(state, alpha, beta, 3, ply)
-        : evaluateBoard(state) * (state.turn === 'w' ? 1 : -1);
+        : evaluateSearchPosition(state) * (state.turn === 'w' ? 1 : -1);
     }
 
     const killers = killerTable[ply] ?? [];
@@ -271,14 +277,14 @@ export function runAetherSearch(req: AetherSearchRequest): AetherSearchResponse 
     let bestMoveUci: string | undefined;
     const origAlpha = alpha;
 
-    pathHashes.add(key);
+    pathHashes.add(repetitionKey);
     for (const mv of ordered) {
       const child = projectSearchMove(state, mv);
       const score = child.turn === state.turn
         ? alphaBeta(child, depth - 1, alpha, beta, ply + 1, pathHashes)
         : -alphaBeta(child, depth - 1, -beta, -alpha, ply + 1, pathHashes);
       if (aborted) {
-        pathHashes.delete(key);
+        pathHashes.delete(repetitionKey);
         return 0;
       }
 
@@ -296,7 +302,7 @@ export function runAetherSearch(req: AetherSearchRequest): AetherSearchResponse 
         break;
       }
     }
-    pathHashes.delete(key);
+    pathHashes.delete(repetitionKey);
 
     const flag: TTEntry['flag'] =
       bestScore <= origAlpha ? 'UPPER' : bestScore >= beta ? 'LOWER' : 'EXACT';
@@ -342,7 +348,7 @@ export function runAetherSearch(req: AetherSearchRequest): AetherSearchResponse 
         id: req.id,
         bestMove: bookHit.move,
         bestUci: coordsToUci(bookHit.move.from, bookHit.move.to, bookHit.move.promotion),
-        evalCp: evaluateBoard(rootState),
+        evalCp: evaluateSearchPosition(rootState),
         mateIn: null,
         depth: 1,
         nodes: 1,
@@ -369,10 +375,10 @@ export function runAetherSearch(req: AetherSearchRequest): AetherSearchResponse 
 
     let alpha = -INF;
     const beta = INF;
-    const rootPath = new Set<string>([rootKey]);
+    const rootPath = new Set<string>([computeZobristHash(rootState)]);
     for (const mv of orderedRoot) {
       const child = projectSearchMove(rootState, mv);
-      const childKey = hashState(child);
+      const childKey = computeZobristHash(child);
       const isRep = gameHistoryHashes.has(childKey);
       const uci = coordsToUci(mv.from, mv.to, mv.promotion);
       const expBonus = req.experienceBonuses?.[uci] ?? 0;
@@ -421,7 +427,7 @@ export function runAetherSearch(req: AetherSearchRequest): AetherSearchResponse 
 
   if (rootState.pendingLasers.length > 0) {
     const beforeExp = evaluateLaserExposure(rootState.board, rootState.pendingLasers);
-    const afterExp = evaluateLaserExposure(applyRawBoardMove(rootState.board, bestMove), rootState.pendingLasers);
+    const afterExp = evaluateLaserExposure(projectSearchMove(rootState, bestMove).board, rootState.pendingLasers);
     if (beforeExp > afterExp) {
       tacticalNote = { text: 'Evasión táctica: esquivando línea de láser', kind: 'evasion' };
     }

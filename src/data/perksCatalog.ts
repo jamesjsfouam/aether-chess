@@ -167,6 +167,19 @@ export const PERKS_CATALOG: PerkDefinition[] = [
     triggerHook: 'on_turn_end',
   },
 
+  {
+    id: 'velo_soberano',
+    name: 'Velo Soberano',
+    factionAffinity: 'neutral',
+    scope: 'king',
+    stacking: 'unique',
+    maxStacks: 1,
+    descriptionTemplate: 'Al recibir el primer jaque de cada combate, tu Rey obtiene 1 carga de Escudo si no tiene ninguna. El jaque sigue vigente.',
+    baseValue: 1,
+    stepValue: 0,
+    triggerHook: 'on_check_received',
+  },
+
   // B. 12 Perks Globales (scope: 'global')
   {
     id: 'inercia_tactica',

@@ -299,6 +299,7 @@ export interface GameState {
   gameMode: GameMode;
   bossLevel?: BossLevel;
   bossPhase: 1 | 2;
+  bossInitialMaterial?: number;
   bossMovesCount: number;
   campaignFloor?: number;
   activeRelics?: RelicId[];

@@ -1,4 +1,14 @@
-import { applyTacticalStun, completeTacticalTurn, getBishopRefractionCandidates, getTacticalAbilityCost, resolveTurnPipeline } from '../game/chessEngine';
+import { ENERGY_ECONOMY, V6_TOWER_FLOORS } from '../config/balanceConfig';
+import {
+  applyMatchStartPerksToBoard,
+  applySovereignVeil,
+  applyTacticalStun,
+  completeTacticalTurn,
+  createTacticalContext,
+  getBishopRefractionCandidates,
+  getTacticalAbilityCost,
+  resolveTurnPipeline,
+} from '../game/chessEngine';
 import { computeZobristHash } from './zobrist';
 import { getAbilityForPiece, getPieceDisplayName } from './factions';
 import { coordsToSquare, coordsToUci } from './fen';
@@ -147,6 +157,7 @@ export interface CampaignInitOptions {
   overpoweredSlots?: Partial<Record<PieceType, boolean>>;
   blackFaction?: FactionId;
   isBossOverpowered?: boolean;
+  activePerks?: Record<string, number>;
 }
 
 export function createInitialGameState(
@@ -233,7 +244,7 @@ export function createInitialGameState(
     }
   }
 
-  const initial: GameState = {
+  let initial: GameState = {
     gameMode,
     bossLevel: gameMode === 'overpowered' || campaignOptions?.isBossOverpowered ? effectiveBossLevel : undefined,
     bossPhase: 1,
@@ -278,6 +289,18 @@ export function createInitialGameState(
     activeRelics: campaignOptions?.relics,
     overpoweredSlots: campaignOptions?.overpoweredSlots,
   };
+  if (campaignOptions) {
+    const floor = V6_TOWER_FLOORS.find(({ floor }) => floor === campaignOptions.floor);
+    const enemyPerks = Object.fromEntries(
+      (floor?.enemyPerks ?? []).slice(0, floor?.enemyPerkCount ?? 0).map((id) => [id, 1])
+    );
+    initial = applyMatchStartPerksToBoard(initial, createTacticalContext(campaignOptions.activePerks, enemyPerks));
+    initial.boardHistory[0] = cloneBoard(initial.board);
+    initial.rewindHistory[0] = { ...initial.rewindHistory[0], board: cloneBoard(initial.board) };
+    if (floor?.nodeType === 'final_boss' || campaignOptions.isBossOverpowered) {
+      initial.bossInitialMaterial = getBlackMaterial(initial.board);
+    }
+  }
   initial.positionCounts[computeZobristHash(initial)] = 1;
   return initial;
 }
@@ -1378,6 +1401,35 @@ function eliminateOrStunBlackByAbility(state: GameState, r: number, c: number): 
   return true;
 }
 
+const BOSS_MATERIAL: Record<PieceType, number> = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
+
+function getBlackMaterial(board: Board): number {
+  let material = 0;
+  for (const rank of board) {
+    for (const piece of rank) {
+      if (piece?.color === 'b') material += BOSS_MATERIAL[piece.type];
+    }
+  }
+  return material;
+}
+
+function applyMaterialBossPhase(state: GameState): VFXEvent | undefined {
+  const context = state.tacticalContext;
+  if (state.bossPhase !== 1 || !state.bossInitialMaterial || !context ||
+      getBlackMaterial(state.board) * 2 >= state.bossInitialMaterial) return;
+  state.bossPhase = 2;
+  state.tacticalContext = {
+    ...context,
+    energy: { ...context.energy, b: Math.min(ENERGY_ECONOMY.maxEnergy, context.energy.b + 2) },
+  };
+  for (const rank of state.board) {
+    for (const piece of rank) {
+      if (piece?.color === 'b') piece.cooldown = Math.max(0, piece.cooldown - 1);
+    }
+  }
+  return { id: nextUid('vfx'), type: 'boss_phase2', faction: 'classic', to: findKing(state.board, 'b') ?? undefined };
+}
+
 function triggerBossPhase2(state: GameState): void {
   state.bossPhase = 2;
   const kingPos = findKing(state.board, 'b');
@@ -1633,6 +1685,8 @@ function finalizeTurnAndStatus(state: GameState, nextTurn: Color): GameState {
   const actionEvent = state.lastEvent;
   applyTurnEffects(state, nextTurn);
   state.actionEvent = actionEvent ?? state.lastEvent;
+  applySovereignVeil(state, nextTurn);
+  const phaseEvent = applyMaterialBossPhase(state);
   const inCheck = isKingInCheck(state, nextTurn);
   const legalMoves = getAllLegalMoves(state, nextTurn);
 
@@ -1642,6 +1696,7 @@ function finalizeTurnAndStatus(state: GameState, nextTurn: Color): GameState {
       if (
         nextTurn === 'b' &&
         state.bossLevel === 'boss3' &&
+        !state.bossInitialMaterial &&
         state.bossPhase === 1
       ) {
         triggerBossPhase2(state);
@@ -1689,6 +1744,7 @@ function finalizeTurnAndStatus(state: GameState, nextTurn: Color): GameState {
     }
   }
 
+  if (phaseEvent && (state.status === 'playing' || state.status === 'check')) state.lastEvent = phaseEvent;
   state.boardHistory = [...state.boardHistory, cloneBoard(state.board)];
   state.rewindHistory = [
     ...state.rewindHistory.slice(-7),
@@ -2171,9 +2227,19 @@ export function applyMoveEffects(state: GameState, move: LegalMove): GameState {
 
 export function projectSearchMove(state: GameState, move: LegalMove): GameState {
   return simulate(() => {
-    const next = applyMoveEffects({ ...state, boardHistory: [], moveHistory: [], positionCounts: {}, rewindHistory: [] }, move);
-    if (!next.pendingBonusMove) applyTurnEffects(next, state.turn === 'w' ? 'b' : 'w');
-    return next;
+    const position = { ...state, boardHistory: [], moveHistory: [], positionCounts: {}, rewindHistory: [] };
+    const nextTurn = state.turn === 'w' ? 'b' : 'w';
+    const finishProjection = (next: GameState): GameState => {
+      if (!next.pendingBonusMove) {
+        applyTurnEffects(next, nextTurn);
+        applySovereignVeil(next, nextTurn);
+        applyMaterialBossPhase(next);
+      }
+      return next;
+    };
+    return position.tacticalContext
+      ? resolveTurnPipeline(position, move, position.tacticalContext, finishProjection).state
+      : finishProjection(applyMoveEffects(position, move));
   });
 }
 
@@ -3265,6 +3331,8 @@ export function detonatePendingLasers(state: GameState): {
   if (!detonated) return { state: next, detonated, hitPiece, targetCoord };
   next.actionEvent = next.lastEvent;
 
+  applySovereignVeil(next, next.turn);
+  const phaseEvent = applyMaterialBossPhase(next);
   const blackInCheck = isKingInCheck(next, 'b');
   const blackLegal = getAllLegalMoves(next, 'b');
   const whiteInCheck = isKingInCheck(next, 'w');
@@ -3273,6 +3341,7 @@ export function detonatePendingLasers(state: GameState): {
   if (blackLegal.length === 0 && blackInCheck) {
     if (
       next.bossLevel === 'boss3' &&
+      !next.bossInitialMaterial &&
       next.bossPhase === 1
     ) {
       triggerBossPhase2(next);
@@ -3314,5 +3383,6 @@ export function detonatePendingLasers(state: GameState): {
   }
 
   next.boardHistory = [...next.boardHistory, cloneBoard(next.board)];
+  if (phaseEvent && (next.status === 'playing' || next.status === 'check')) next.lastEvent = phaseEvent;
   return { state: next, detonated, hitPiece, targetCoord };
 }

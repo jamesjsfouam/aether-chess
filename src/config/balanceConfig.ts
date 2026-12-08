@@ -405,6 +405,7 @@ export interface V6TowerFloorBalance {
   aiTier: 1 | 2 | 3 | 4 | 5 | 6;
   elo: number;
   enemyPerkCount: number;
+  enemyPerks?: readonly string[];
   nodeType: 'standard' | 'miniboss' | 'altar' | 'elite' | 'guard' | 'final_boss';
   rewardSummary: string;
   modifierSummary: string;
@@ -443,6 +444,7 @@ export const V6_TOWER_FLOORS: V6TowerFloorBalance[] = [
     aiTier: 3,
     elo: 1450,
     enemyPerkCount: 1,
+    enemyPerks: ['velo_soberano'],
     nodeType: 'miniboss',
     rewardSummary: 'Minijefe: 1 Perk + Restauración de 1 pieza perdida',
     modifierSummary: 'Minijefe con 1 Perk enemigo activo visible en el HUD.',
@@ -455,6 +457,7 @@ export const V6_TOWER_FLOORS: V6TowerFloorBalance[] = [
     aiTier: 3,
     elo: 1600,
     enemyPerkCount: 1,
+    enemyPerks: ['bastion_mamposteria'],
     nodeType: 'standard',
     rewardSummary: 'Recompensa garantida: 1 Perk táctico',
     modifierSummary: 'Las Torres enemigas inician con 1 carga de Escudo funcional.',
@@ -467,6 +470,7 @@ export const V6_TOWER_FLOORS: V6TowerFloorBalance[] = [
     aiTier: 4,
     elo: 1750,
     enemyPerkCount: 1,
+    enemyPerks: ['inercia_tactica'],
     nodeType: 'altar',
     rewardSummary: 'Altar de Reliquias: Selección mejorada de Perks',
     modifierSummary: 'Nexo energético: +1 Energía inicial para ambos comandantes.',
@@ -479,6 +483,7 @@ export const V6_TOWER_FLOORS: V6TowerFloorBalance[] = [
     aiTier: 4,
     elo: 1900,
     enemyPerkCount: 2,
+    enemyPerks: ['impacto_sismico', 'tactica_de_desgaste'],
     nodeType: 'elite',
     rewardSummary: 'Élite: Recompensa doble de selección de Perks',
     modifierSummary: 'Élite con 2 Perks enemigos activos y presión central.',
@@ -491,6 +496,7 @@ export const V6_TOWER_FLOORS: V6TowerFloorBalance[] = [
     aiTier: 5,
     elo: 2050,
     enemyPerkCount: 2,
+    enemyPerks: ['lente_refractaria', 'linea_de_fuego'],
     nodeType: 'guard',
     rewardSummary: 'Preparación final: 1 Perk de alta sinergia',
     modifierSummary: 'Gran Maestro con libro ECO y cálculo limpio sin ruido.',
@@ -503,6 +509,7 @@ export const V6_TOWER_FLOORS: V6TowerFloorBalance[] = [
     aiTier: 6,
     elo: 2250,
     enemyPerkCount: 3,
+    enemyPerks: ['velo_soberano', 'bastion_mamposteria', 'furia_del_ultimo_bastion'],
     nodeType: 'final_boss',
     rewardSummary: 'Victoria de Incursión · Maestría Suprema',
     modifierSummary: 'Jefe Final con 3 Perks activos y Fase 2 automática bajo 50% de material.',
