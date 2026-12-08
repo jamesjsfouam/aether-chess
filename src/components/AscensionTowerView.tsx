@@ -425,7 +425,7 @@ export const AscensionTowerView: React.FC<AscensionTowerViewProps> = ({
         </aside>
 
         {/* C. Escenario 3D Vertical Central y Derecho (calc(100vw - 340px)) */}
-        <main className="relative flex-1 overflow-hidden bg-[#0E1014]">
+        <main className="relative min-w-0 flex-1 overflow-hidden bg-[#121417]">
           <div className="absolute inset-0">
             <Canvas camera={{ position: [-0.45, 1.2, 9.2], fov: 38 }}>
               <TowerMonolithScene
@@ -513,10 +513,10 @@ export const AscensionTowerView: React.FC<AscensionTowerViewProps> = ({
                   type="button"
                   onClick={() => setSelectedFloorNum(node.floor)}
                   style={{
-                    left: `${node.x}px`,
+                    left: `clamp(12px, ${node.x}px, calc(100% - min(280px, 40%) - 12px))`,
                     top: `${node.y}px`,
                   }}
-                  className={`pointer-events-auto absolute min-w-[220px] max-w-[280px] rounded-[2px] border px-3 py-2 text-left transition cursor-pointer ${
+                  className={`pointer-events-auto absolute w-[min(280px,40%)] rounded-[2px] border px-3 py-2 text-left transition cursor-pointer ${
                     isCurrent
                       ? 'border-[#C8963E] bg-[#121417]/95'
                       : 'border-[#2A2F3A] bg-[#121417]/90 hover:border-[#94A3B8]'

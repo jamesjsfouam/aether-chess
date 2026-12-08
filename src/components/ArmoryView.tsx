@@ -150,7 +150,7 @@ export const ArmoryView: React.FC<Props> = ({
       {/* 3-Column Studio Workspace: 280px Left | Center 3D Viewer | 320px Right */}
       <div className="relative z-10 flex min-h-0 flex-1">
         {/* Left Column (280px) */}
-        <aside className="flex h-full w-[280px] shrink-0 flex-col justify-between border-r border-[#2A2F3A] bg-[#121417]">
+        <aside className="flex h-full w-[220px] shrink-0 xl:w-[280px] flex-col justify-between border-r border-[#2A2F3A] bg-[#121417]">
           <div className="min-h-0 flex-1 overflow-y-auto p-3 space-y-1.5">
             {ROLES.map(({ type, roleSub }) => {
               const active = pieceType === type;
@@ -214,7 +214,7 @@ export const ArmoryView: React.FC<Props> = ({
         </aside>
 
         {/* Center 3D Studio Viewer */}
-        <section className="relative flex-1 bg-[#121417]">
+        <section className="relative min-w-0 flex-1 bg-[#121417]">
           <Canvas
             dpr={1}
             camera={{ position: [0, 1.4, 4.2], fov: 40 }}
@@ -244,7 +244,7 @@ export const ArmoryView: React.FC<Props> = ({
                   type="button"
                   onClick={() => setFaction(f)}
                   style={{ borderColor: active ? meta.color : '#2A2F3A' }}
-                  className={`flex w-[180px] flex-col gap-0.5 rounded-[2px] bg-[#121417]/95 px-3 py-2 text-left transition cursor-pointer ${
+                  className={`flex w-[min(16vw,180px)] min-w-0 flex-col gap-0.5 rounded-[2px] bg-[#121417]/95 px-3 py-2 text-left transition cursor-pointer ${
                     active ? 'border-2' : 'border hover:border-[#94A3B8]'
                   }`}
                 >
@@ -262,7 +262,7 @@ export const ArmoryView: React.FC<Props> = ({
         </section>
 
         {/* Right Technical Dossier Column (320px) */}
-        <aside className="flex h-full w-[320px] shrink-0 flex-col justify-between gap-4 overflow-y-auto border-l border-[#2A2F3A] bg-[#121417] p-5">
+        <aside className="flex h-full w-[270px] shrink-0 xl:w-[320px] flex-col justify-between gap-4 overflow-y-auto border-l border-[#2A2F3A] bg-[#121417] p-5">
           <div className="space-y-5">
             <div>
               <div className="font-mono text-[10px] uppercase tracking-widest" style={{ color: fMeta.color }}>

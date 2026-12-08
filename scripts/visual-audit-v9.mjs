@@ -4,6 +4,7 @@ import { chromium } from 'playwright';
 import { preview } from 'vite';
 
 const dir = 'qa-audit-v9';
+const matchOnly = process.env.AETHER_AUDIT_START_AT === 'match';
 mkdirSync(dir, { recursive: true });
 const server = process.env.AETHER_URL ? null : await preview({
   build: { outDir: process.env.AETHER_WEB_DIR ?? 'dist' },
@@ -20,6 +21,7 @@ const report = { renderer: process.env.AETHER_USE_GPU ? 'GPU del dispositivo' : 
 const full = { width: 1920, height: 1080 };
 const compact = { width: 1366, height: 768 };
 const page = await browser.newPage({ viewport: full, reducedMotion: 'reduce' });
+const cdp = await page.context().newCDPSession(page);
 page.setDefaultTimeout(35000);
 page.on('pageerror', (error) => report.errors.push(error.message));
 page.on('response', (response) => {
@@ -72,11 +74,13 @@ async function inspect(label) {
 
 async function shoot(filename, label, both = true) {
   await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({ path: `${dir}/${filename}`, timeout: 45000 });
+  const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' });
+  writeFileSync(`${dir}/${filename}`, Buffer.from(data, 'base64'));
   report.shots.push(filename);
   await inspect(label);
   if (both) {
     await page.setViewportSize(compact);
+    await page.waitForTimeout(350);
     await inspect(label);
     await page.setViewportSize(full);
   }
@@ -90,39 +94,41 @@ async function readyCanvas() {
 try {
   await page.goto(url, { waitUntil: 'domcontentloaded' });
   await button(/^Iniciar partida/).waitFor();
-  await readyCanvas();
-  await shoot('01-lobby-estudio-3d-v1.1.png', 'Lobby Horizonte');
-  await button(/^02 · VALDRIS/i).click();
-  await readyCanvas();
-  await shoot('02-lobby-faccion-valdris-v1.1.png', 'Lobby Valdris');
-  await button(/^03 · XYLAR/i).click();
-  await readyCanvas();
-  await shoot('03-lobby-faccion-xylar-v1.1.png', 'Lobby Xylar');
-  await button(/^Campaña/i).click();
-  await readyCanvas();
-  await shoot('04-campana-topografica-v1.1.png', 'Campaña');
-  for (const faction of ['VALDRIS', 'XYLAR']) {
-    await page.getByRole('button', { name: new RegExp(`^Capítulo [123] · ${faction}$`, 'i') }).click();
-    await page.getByTestId('chapter-intro-sequence').waitFor({ state: 'hidden', timeout: 9000 });
-    assert.equal(await page.getByRole('button', { name: /^Misión \d/ }).count(), 6);
-    await inspect(`Campaña ${faction}`);
+  if (!matchOnly) {
+    await readyCanvas();
+    await shoot('01-lobby-estudio-3d-v1.1.png', 'Lobby Horizonte');
+    await button(/^02 · VALDRIS/i).click();
+    await readyCanvas();
+    await shoot('02-lobby-faccion-valdris-v1.1.png', 'Lobby Valdris');
+    await button(/^03 · XYLAR/i).click();
+    await readyCanvas();
+    await shoot('03-lobby-faccion-xylar-v1.1.png', 'Lobby Xylar');
+    await button(/^Campaña/i).click();
+    await readyCanvas();
+    await shoot('04-campana-topografica-v1.1.png', 'Campaña');
+    for (const faction of ['VALDRIS', 'XYLAR']) {
+      await page.getByRole('button', { name: new RegExp(`^Capítulo [123] · ${faction}$`, 'i') }).click();
+      await page.getByTestId('chapter-intro-sequence').waitFor({ state: 'hidden', timeout: 9000 });
+      assert.equal(await page.getByRole('button', { name: /^Misión \d/ }).count(), 6);
+      await inspect(`Campaña ${faction}`);
+    }
+    await button(/^Volver$/).click();
+    await button(/^Duelo vs IA/).click();
+    await readyCanvas();
+    await shoot('05-duelo-ia-setup-v1.1.png', 'Duelo');
+    await button('Volver al menú').click();
+    await button(/^Armero/).click();
+    await readyCanvas();
+    await shoot('06-armero-visor-3d-v1.1.png', 'Armero');
+    await button(/Probar habilidad en visor/).click();
+    await page.waitForTimeout(180);
+    await shoot('09-habilidad-3d-visor.png', 'Habilidad en armero', false);
+    await button(/^Volver$/).click();
+    await button(/^Ascensión/).click();
+    await readyCanvas();
+    await shoot('10-torre-ascension-y-perks-v1.1.png', 'Torre');
+    await button(/Salir de la Torre/).click();
   }
-  await button(/^Volver$/).click();
-  await button(/^Duelo vs IA/).click();
-  await readyCanvas();
-  await shoot('05-duelo-ia-setup-v1.1.png', 'Duelo');
-  await button('Volver al menú').click();
-  await button(/^Armero/).click();
-  await readyCanvas();
-  await shoot('06-armero-visor-3d-v1.1.png', 'Armero');
-  await button(/Probar habilidad en visor/).click();
-  await page.waitForTimeout(180);
-  await shoot('09-habilidad-3d-visor.png', 'Habilidad en armero', false);
-  await button(/^Volver$/).click();
-  await button(/^Ascensión/).click();
-  await readyCanvas();
-  await shoot('10-torre-ascension-y-perks-v1.1.png', 'Torre');
-  await button(/Salir de la Torre/).click();
   await button(/^Iniciar partida/).click();
   const loading = page.getByTestId('match-loading-screen');
   await loading.waitFor({ timeout: 15000 });
@@ -156,11 +162,10 @@ try {
   await button(/Probar Cinemática Jaque Mate 3D/i).click();
   await page.getByTestId('checkmate-execution-player').waitFor();
   await page.locator('#aether-board-stage canvas').waitFor();
-  await page.screenshot({ path: `${dir}/11-mate-3d-demostracion.png`, timeout: 45000 });
-  report.shots.push('11-mate-3d-demostracion.png');
+  await shoot('11-mate-3d-demostracion.png', 'Demostración de mate', false);
 
 } finally {
-  writeFileSync(`${dir}/visual-v9.json`, `${JSON.stringify(report, null, 2)}\n`);
+  writeFileSync(`${dir}/${matchOnly ? 'visual-v9-match' : 'visual-v9'}.json`, `${JSON.stringify(report, null, 2)}\n`);
   await browser.close();
   if (server) await new Promise((resolve) => server.httpServer.close(resolve));
 }
