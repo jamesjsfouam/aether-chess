@@ -11,8 +11,9 @@ export type SurvivingRoster = Record<Exclude<PerkScope, 'global'>, number>;
 
 export interface TowerRunState {
   seed: string;
+  runMode?: 'campaign' | 'infinite';
   draftReroll?: number;
-  currentFloor: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+  currentFloor: number;
   clearedFloors: number[];
   faction: V6FactionId;
   activePerks: Record<string, number>;

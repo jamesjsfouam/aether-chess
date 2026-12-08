@@ -13,6 +13,7 @@
     "optimize:svg": "svgo -rf public/assets/pieces",
     "test:balance": "node scripts/test-balance.mjs",
     "test:ai-endgame": "node scripts/test-ai-endgame.mjs",
+    "test:tower-flows": "node scripts/test-tower-flows.mjs",
     "preview": "vite preview",
     "test:legality": "node scripts/test-check-legality.mjs",
     "qa:shots": "node scripts/record-all-animations.mjs",

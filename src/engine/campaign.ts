@@ -1,8 +1,9 @@
 import type { SurvivingRoster } from '../game/perksEngine';
 import type { ArenaEnvironmentId, DeckConfig, DifficultyId, FactionId, PieceType, RelicId } from './types';
 
-export const TOWER_FLOOR_COUNT = 10;
-export type TowerFloor = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+// The playable tower and its 3D progression map both contain eight strata.
+export const TOWER_FLOOR_COUNT = 8;
+export type TowerFloor = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 export interface TowerFloorConfig {
   floor: TowerFloor;
@@ -54,17 +55,7 @@ export const TOWER_FLOORS: TowerFloorConfig[] = [
   { floor: 5, title: 'La costura del tiempo', bossName: 'Vigía de Cuarzo', faction: 'future', difficulty: 'lvl5', isBossOverpowered: false, ruleSummary: 'Combate de maniobra con el Imperio del Futuro.' },
   { floor: 6, title: 'Puertas de la Forja', bossName: 'Guardiana de la Brasa', faction: 'medieval', difficulty: 'lvl6', isBossOverpowered: false, ruleSummary: 'La campeona del Reino disputa cada columna abierta.' },
   { floor: 7, title: 'Las cámaras del eco', bossName: 'Capataz de Quitina', faction: 'alien', difficulty: 'lvl6', isBossOverpowered: false, ruleSummary: 'La Colmena presiona el centro y castiga la falta de desarrollo.' },
-  { floor: 8, title: 'Sala de aceleración', bossName: 'Prefecto Vector', faction: 'future', difficulty: 'lvl7', isBossOverpowered: false, ruleSummary: 'El Imperio anticipa intercambios y aprovecha los finales abiertos.' },
-  { floor: 9, title: 'Víspera del asedio', bossName: 'Mariscal del Velo', faction: 'medieval', difficulty: 'lvl8', isBossOverpowered: false, ruleSummary: 'El último destacamento del Reino busca convertir cualquier ventaja.' },
-  {
-    floor: 10,
-    title: 'Piso 10 · El Arquitecto Supremo',
-    bossName: 'Arquitecto Supremo',
-    faction: 'classic',
-    difficulty: 'lvl8',
-    isBossOverpowered: true,
-    ruleSummary: 'Jefe Final en Modo Overpowered: 3 Damas y Fase 2 al recibir el primer Jaque Mate.',
-  },
+  { floor: 8, title: 'Piso 8 · Trono del Arquitecto', bossName: 'Arquitecto del Éter', faction: 'alien', difficulty: 'lvl8', isBossOverpowered: true, ruleSummary: 'Jefe final del recorrido; en modo infinito, cada ciclo aumenta la presión de la IA.' },
 ];
 
 export interface RelicDefinition {
@@ -109,7 +100,8 @@ export const RELICS: Record<RelicId, RelicDefinition> = {
 };
 
 export interface CampaignRunState {
-  currentFloor: TowerFloor;
+  currentFloor: number;
+  runMode?: 'campaign' | 'infinite';
   seed?: string;
   survivingRoster?: SurvivingRoster;
   draftReroll?: number;
@@ -130,6 +122,22 @@ export interface CampaignRunState {
   };
 }
 
+export function createCampaignRun(deck: DeckConfig, runMode: 'campaign' | 'infinite' = 'campaign'): CampaignRunState {
+  const seed = `AC-${Math.floor(Math.random() * 100000).toString().padStart(5, '0')}`;
+  return {
+    currentFloor: 1,
+    runMode,
+    clearedFloors: [],
+    seed,
+    deck,
+    maxBudget: 15,
+    relics: [],
+    overpoweredSlots: {},
+    pendingRelicDraft: false,
+    stats: { brilliantMoves: 0, totalKills: 0, abilitiesUsed: 0 },
+  };
+}
+
 const CAMPAIGN_STORAGE_KEY = 'aether_chess_campaign_run_v1';
 
 export function saveCampaignRun(run: CampaignRunState): void {
@@ -145,7 +153,11 @@ export function loadCampaignRun(): CampaignRunState | null {
     const raw = localStorage.getItem(CAMPAIGN_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as CampaignRunState;
-    if (!parsed || !TOWER_FLOORS.some(({ floor }) => floor === parsed.currentFloor) || !parsed.deck) return null;
+    if (!parsed || !Number.isInteger(parsed.currentFloor) || parsed.currentFloor < 1 || !parsed.deck) return null;
+    if (parsed.runMode !== 'infinite') {
+      parsed.runMode = 'campaign';
+      parsed.currentFloor = Math.min(TOWER_FLOOR_COUNT, parsed.currentFloor);
+    }
     return parsed;
   } catch {
     return null;

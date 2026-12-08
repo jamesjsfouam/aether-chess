@@ -17,6 +17,7 @@ import { FactionPieceSVG } from '../pieces/FactionPieceSVG';
 
 interface CampaignOverlayContext {
   floor: number;
+  runMode?: 'campaign' | 'infinite';
   floorsClearedCount: number;
   relicsCount: number;
   totalBrilliants: number;
@@ -474,7 +475,7 @@ export const CheckmateOverlay: React.FC<Props> = ({
           </div>
         )}
 
-        {campaignContext && playerWon && campaignContext.floor === TOWER_FLOOR_COUNT && (
+        {campaignContext && playerWon && campaignContext.runMode !== 'infinite' && campaignContext.floor === TOWER_FLOOR_COUNT && (
           <div className="mt-4 rounded-xl border border-amber-400/40 bg-amber-500/15 p-3.5 text-center">
             <p className="text-xs font-black uppercase tracking-[0.2em] text-amber-300">
               CAMPAÑA COMPLETADA: HAS CONQUISTADO LA TORRE
@@ -555,12 +556,12 @@ export const CheckmateOverlay: React.FC<Props> = ({
           )}
           <div className="flex flex-col gap-2 sm:flex-row">
             {campaignContext ? (
-              playerWon && campaignContext.floor < TOWER_FLOOR_COUNT && campaignContext.onContinueCampaign ? (
+              playerWon && (campaignContext.runMode === 'infinite' || campaignContext.floor < TOWER_FLOOR_COUNT) && campaignContext.onContinueCampaign ? (
                 <button
                   onClick={campaignContext.onContinueCampaign}
                   className="flex flex-1 items-center justify-center gap-2 rounded-md bg-amber-500 border-b-[3px] border-amber-700 px-4 py-2.5 text-sm font-black uppercase tracking-wider text-slate-950 transition hover:bg-amber-400 cursor-pointer"
                 >
-                  Elegir Reliquia y Continuar
+                  {campaignContext.runMode === 'infinite' && campaignContext.floor === TOWER_FLOOR_COUNT ? 'Elegir Perk y Seguir en Infinito' : 'Elegir Reliquia y Continuar'}
                 </button>
               ) : (
                 <button

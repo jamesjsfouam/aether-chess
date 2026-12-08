@@ -57,18 +57,18 @@ import {
 } from './engine/factions';
 import { hasBothKings } from './engine/fen';
 import {
+  createCampaignRun,
   TOWER_FLOORS,
-  TOWER_FLOOR_COUNT,
   STORY_MISSIONS,
   loadStoryProgress,
   saveStoryProgress,
   type StoryMission,
-  type TowerFloor,
   clearCampaignRun,
   loadCampaignRun,
   saveCampaignRun,
   type CampaignRunState,
 } from './engine/campaign';
+import { advanceTowerFloor, completeTowerFloor, getInfiniteDifficulty, getTowerStageFloor } from './game/towerProgression.js';
 import { loadSettings, saveSettings, type UserSettings } from './engine/settings';
 import {
   AetherController,
@@ -393,18 +393,14 @@ export function App() {
     campaignStatsRecordedRef.current = matchSessionRef.current;
 
     const won = gameState.winner === 'w';
-    const cleared = won
-      ? Array.from(new Set([...campaignRun.clearedFloors, campaignRun.currentFloor]))
-      : campaignRun.clearedFloors;
+    const progression = completeTowerFloor(campaignRun, won);
     const nextRun: CampaignRunState = {
-      ...campaignRun,
-      clearedFloors: cleared,
+      ...progression,
       survivingRoster: extractSurvivingRosterFromBoard(gameState.board),
       masteryPoints: (campaignRun.masteryPoints ?? 100 * campaignRun.clearedFloors.length) +
         (won && !campaignRun.clearedFloors.includes(campaignRun.currentFloor)
           ? 100 + getPerkEffectiveValue('catalizador_de_ascension', campaignRun.activePerks?.catalizador_de_ascension ?? 0)
           : 0),
-      pendingRelicDraft: won && campaignRun.currentFloor < TOWER_FLOOR_COUNT,
       stats: {
         brilliantMoves: campaignRun.stats.brilliantMoves + gameState.stats.brilliantMoves,
         totalKills: campaignRun.stats.totalKills + gameState.stats.captures,
@@ -915,8 +911,9 @@ export function App() {
   );
 
   const startCampaignFloor = (runToPlay: CampaignRunState) => {
+    const stageFloor = getTowerStageFloor(runToPlay.currentFloor);
     const floorDef =
-      TOWER_FLOORS.find((f) => f.floor === runToPlay.currentFloor) ?? TOWER_FLOORS[0];
+      TOWER_FLOORS.find((f) => f.floor === stageFloor) ?? TOWER_FLOORS[0];
 
     matchSessionRef.current += 1;
     aetherRef.current?.cancelPending();
@@ -926,8 +923,11 @@ export function App() {
     setStockfishError(null);
     setHintMove(null);
     setDeck(runToPlay.deck);
-    const eliteDifficulty = `lvl${Math.min(8, Number(floorDef.difficulty.slice(3)) + 1)}` as DifficultyId;
-    setDifficulty(runToPlay.selectedNodeKind === 'elite' ? eliteDifficulty : floorDef.difficulty);
+    const scaledDifficulty = runToPlay.runMode === 'infinite'
+      ? `lvl${getInfiniteDifficulty(Number(floorDef.difficulty.slice(3)), runToPlay.currentFloor)}` as DifficultyId
+      : floorDef.difficulty;
+    const eliteDifficulty = `lvl${Math.min(8, Number(scaledDifficulty.slice(3)) + 1)}` as DifficultyId;
+    setDifficulty(runToPlay.selectedNodeKind === 'elite' ? eliteDifficulty : scaledDifficulty);
     setGameMode(floorDef.isBossOverpowered ? 'overpowered' : 'tactical');
     setBossLevel('boss3');
     setOpponentMode('campaign');
@@ -958,7 +958,7 @@ export function App() {
       'tactical',
       floorDef.isBossOverpowered ? 'boss3' : 'boss1',
       {
-        floor: floorDef.floor,
+        floor: stageFloor,
         relics: runToPlay.relics,
         sanctuary: runToPlay.selectedNodeKind === 'sanctuary',
         overpoweredSlots: runToPlay.overpoweredSlots,
@@ -1005,21 +1005,11 @@ export function App() {
     newBossLevel: BossLevel = bossLevel,
     newOpponentMode: OpponentMode = opponentMode,
     newAiFaction: FactionId = aiFaction,
-    mission: StoryMission | null = null
+    mission: StoryMission | null = null,
+    towerMode: 'campaign' | 'infinite' = 'campaign'
   ) => {
     if (newOpponentMode === 'campaign') {
-      const freshRun: CampaignRunState = {
-        currentFloor: 1,
-        clearedFloors: [],
-        seed: `AC-${crypto.getRandomValues(new Uint32Array(1))[0] % 100000}`,
-        survivingRoster: createDefaultSurvivingRoster(),
-        deck: newDeck,
-        maxBudget: 15,
-        relics: [],
-        overpoweredSlots: {},
-        pendingRelicDraft: false,
-        stats: { brilliantMoves: 0, totalKills: 0, abilitiesUsed: 0 },
-      };
+      const freshRun = createCampaignRun(newDeck, towerMode);
       saveCampaignRun(freshRun);
       setCampaignRun(freshRun);
       setDeck(newDeck);
@@ -1594,7 +1584,9 @@ export function App() {
           onOpenFinisherGallery={() => setIsFinisherGalleryOpen(true)}
           onOpenPuzzles={() => setIsPuzzlesOpen(true)}
           onOpenMastery={() => setIsMasteryOpen(true)}
-          onStart={handleStartMatch}
+          onStart={(newDeck, newDiff, newTc, newMode, newBossLevel, newOpponentMode, newAiFaction, towerMode) =>
+            handleStartMatch(newDeck, newDiff, newTc, newMode, newBossLevel, newOpponentMode, newAiFaction, null, towerMode)
+          }
         />
         <PuzzleModal isOpen={isPuzzlesOpen} onClose={() => setIsPuzzlesOpen(false)} />
         <MasteryModal isOpen={isMasteryOpen} onClose={() => setIsMasteryOpen(false)} />
@@ -1629,7 +1621,8 @@ export function App() {
     const towerRunState: TowerRunState = {
       seed: campaignRun.seed ?? 'AC-904',
       draftReroll: campaignRun.draftReroll ?? 0,
-      currentFloor: Math.min(8, Math.max(1, campaignRun.currentFloor)) as TowerRunState['currentFloor'],
+      currentFloor: campaignRun.currentFloor,
+      runMode: campaignRun.runMode,
       clearedFloors: campaignRun.clearedFloors,
       faction: toV6Faction(primaryFaction),
       activePerks: campaignRun.activePerks ?? {},
@@ -1642,14 +1635,11 @@ export function App() {
         run={towerRunState}
         initialShowPerkDraft={campaignRun.pendingRelicDraft}
         onSelectPerk={(run) => {
-          const nextRun: CampaignRunState = {
+          const nextRun: CampaignRunState = advanceTowerFloor({
             ...campaignRun,
             activePerks: run.activePerks,
             perkRerollsRemaining: run.rerollsRemaining,
-            currentFloor: Math.min(TOWER_FLOOR_COUNT, campaignRun.currentFloor + 1) as TowerFloor,
-            pendingRelicDraft: false,
-            draftReroll: 0,
-          };
+          });
           saveCampaignRun(nextRun);
           setCampaignRun(nextRun);
         }}
@@ -1659,6 +1649,12 @@ export function App() {
           setCampaignRun(nextRun);
         }}
         onStartFloor={() => startCampaignFloor(campaignRun)}
+        onRestartRun={() => {
+          const restarted = createCampaignRun(campaignRun.deck, campaignRun.runMode ?? 'campaign');
+          saveCampaignRun(restarted);
+          setCampaignRun(restarted);
+          setInTowerMap(true);
+        }}
         onAbandonRun={() => {
           clearCampaignRun();
           setCampaignRun(null);
@@ -1804,8 +1800,8 @@ export function App() {
             opponentName={
               storyMission ? storyMission.enemy
                 : opponentMode === 'campaign' && campaignRun
-                ? `Torre Piso ${campaignRun.currentFloor} \u00B7 ${
-                    TOWER_FLOORS[campaignRun.currentFloor - 1]?.bossName ?? 'Guardián'
+                ? `${campaignRun.runMode === 'infinite' ? 'Infinito · ' : ''}Piso ${campaignRun.currentFloor} · ${
+                    TOWER_FLOORS[getTowerStageFloor(campaignRun.currentFloor) - 1]?.bossName ?? 'Guardián'
                   }`
                 : gameMode === 'overpowered'
                 ? `AetherEngine IA \u00B7 ${BOSS_TIERS[bossLevel].shortLabel}`
@@ -2026,6 +2022,7 @@ export function App() {
             opponentMode === 'campaign' && campaignRun
               ? {
                   floor: campaignRun.currentFloor,
+                  runMode: campaignRun.runMode,
                   floorsClearedCount: campaignRun.clearedFloors.length,
                   relicsCount: campaignRun.relics.length,
                   totalBrilliants: campaignRun.stats.brilliantMoves,

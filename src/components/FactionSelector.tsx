@@ -65,7 +65,8 @@ interface Props {
     gameMode: GameMode,
     bossLevel: BossLevel,
     opponentMode: OpponentMode,
-    aiFaction: FactionId
+    aiFaction: FactionId,
+    towerMode?: 'campaign' | 'infinite'
   ) => void;
 }
 
@@ -93,6 +94,7 @@ export function FactionSelector(props: Props) {
   const [timeControl, setTimeControl] = useState(props.initialTimeControl);
   const [gameMode, setGameMode] = useState(props.initialGameMode);
   const [bossLevel, setBossLevel] = useState(props.initialBossLevel);
+  const [towerMode, setTowerMode] = useState<'campaign' | 'infinite'>('campaign');
 
   const deck = Object.values(slots).every(Boolean) ? (slots as DeckConfig['slots']) : null;
   const isArchive = section === 'archive';
@@ -102,19 +104,6 @@ export function FactionSelector(props: Props) {
   const canStart = Boolean(deck && (matchMode === 'overpowered' || cost <= TACTICAL_ENERGY_BUDGET));
   const activeFactionMode = deck ? computeDeckMode(deck) : 'mixed';
   const tcMeta = TIME_CONTROLS[timeControl];
-
-  const handleLaunchMode = (mode: OpponentMode) => {
-    if (!deck) return;
-    props.onStart(
-      { mode: computeDeckMode(deck), slots: deck },
-      difficulty,
-      timeControl,
-      mode === 'campaign' ? 'tactical' : gameMode,
-      bossLevel,
-      mode,
-      aiFaction
-    );
-  };
 
   const cards = [
     {
@@ -133,16 +122,10 @@ export function FactionSelector(props: Props) {
     },
     {
       title: 'Ascensión',
-      subtitle: '8 estratos y perks tácticos',
+      subtitle: 'Campaña de 8 pisos o modo infinito',
       icon: TowerSpireIcon,
       accent: '#C8963E',
-      select: () => {
-        if (props.savedCampaignRun) {
-          props.onContinueCampaign();
-        } else {
-          handleLaunchMode('campaign');
-        }
-      },
+      select: () => setSection('tower'),
     },
     {
       title: 'Puzzles',
@@ -176,7 +159,8 @@ export function FactionSelector(props: Props) {
       matchMode,
       bossLevel,
       isTower ? 'campaign' : 'stockfish',
-      aiFaction
+      aiFaction,
+      isTower ? towerMode : undefined
     );
   };
 
@@ -324,6 +308,24 @@ export function FactionSelector(props: Props) {
                       Continuar piso {props.savedCampaignRun.currentFloor}
                     </button>
                   )}
+                  {isTower && (
+                    <div className="grid grid-cols-2 gap-2">
+                      {([
+                        ['campaign', 'Campaña · 8 pisos'],
+                        ['infinite', 'Modo infinito'],
+                      ] as const).map(([mode, label]) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          aria-pressed={towerMode === mode}
+                          onClick={() => setTowerMode(mode)}
+                          className={`min-h-[44px] rounded-[2px] border px-2 py-2 text-[11px] font-medium transition cursor-pointer ${towerMode === mode ? 'border-[#C8963E] bg-[#C8963E]/10 text-[#F4F1EA]' : 'border-[#2A2F3A] bg-[#121417] text-[#94A3B8] hover:border-[#94A3B8]'}`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   {!isTower && (
                     <label className="text-[11px] font-medium text-[#94A3B8]">
                       Reglas
@@ -365,7 +367,7 @@ export function FactionSelector(props: Props) {
                     onClick={handleQuickPlay}
                     className="flex min-h-[48px] items-center justify-center gap-2 rounded-[2px] bg-[#C8963E] px-4 text-sm font-medium text-[#121417] transition hover:bg-[#d6a348] disabled:opacity-50 cursor-pointer"
                   >
-                    {isTower ? 'Entrar a la torre' : 'Iniciar partida'} <ArrowRight size={16} strokeWidth={1.75} />
+                    {isTower ? (towerMode === 'infinite' ? 'Nueva incursión infinita' : 'Nueva campaña') : 'Iniciar partida'} <ArrowRight size={16} strokeWidth={1.75} />
                   </button>
                 </div>
               )}

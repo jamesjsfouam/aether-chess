@@ -29,6 +29,7 @@ import {
 } from '../game/perksEngine';
 import type { PerkScope } from '../data/perksCatalog';
 import { PerkDraftModal } from './PerkDraftModal';
+import { getTowerStageFloor } from '../game/towerProgression.js';
 
 interface AscensionTowerViewProps {
   run: TowerRunState;
@@ -36,6 +37,7 @@ interface AscensionTowerViewProps {
   onSelectPerk?: (nextRun: TowerRunState, perkId: string) => void;
   onRerollPerks?: (nextRun: TowerRunState) => void;
   onStartFloor: (floor: V6TowerFloorBalance) => void;
+  onRestartRun: () => void;
   onAbandonRun: () => void;
   onBackToLobby: () => void;
 }
@@ -246,11 +248,13 @@ export const AscensionTowerView: React.FC<AscensionTowerViewProps> = ({
   onSelectPerk,
   onRerollPerks,
   onStartFloor,
+  onRestartRun,
   onBackToLobby,
 }) => {
-  const [selectedFloorNum, setSelectedFloorNum] = useState<number>(run.currentFloor);
+  const [selectedFloorNum, setSelectedFloorNum] = useState<number>(getTowerStageFloor(run.currentFloor));
   const [showPerkDraft, setShowPerkDraft] = useState<boolean>(initialShowPerkDraft);
-  useEffect(() => setSelectedFloorNum(run.currentFloor), [run.currentFloor]);
+  useEffect(() => setSelectedFloorNum(getTowerStageFloor(run.currentFloor)), [run.currentFloor]);
+  useEffect(() => setShowPerkDraft(initialShowPerkDraft), [initialShowPerkDraft]);
   const [projectedNodes, setProjectedNodes] = useState<ProjectedNode[]>([]);
 
   const handleProjectedUpdate = useCallback((nodes: ProjectedNode[]) => {
@@ -260,6 +264,8 @@ export const AscensionTowerView: React.FC<AscensionTowerViewProps> = ({
   const activeFloorDef =
     V6_TOWER_FLOORS.find((f) => f.floor === selectedFloorNum) ??
     V6_TOWER_FLOORS[0];
+  const currentStageFloor = getTowerStageFloor(run.currentFloor);
+  const canStartSelectedFloor = selectedFloorNum === currentStageFloor;
 
   const floorCode = String(activeFloorDef.floor).padStart(2, '0');
   const totalAlive = getTotalAlivePieces(run.survivingRoster);
@@ -307,6 +313,15 @@ export const AscensionTowerView: React.FC<AscensionTowerViewProps> = ({
             <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
             Salir de la Torre
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (window.confirm('¿Reiniciar la torre desde el piso 1? Se perderá el progreso de esta incursión.')) onRestartRun();
+            }}
+            className="rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] px-3 py-1.5 text-xs font-medium text-[#94A3B8] transition hover:border-[#C8963E] hover:text-[#F4F1EA] cursor-pointer"
+          >
+            Reiniciar torre
+          </button>
           <div className="h-5 w-px bg-[#2A2F3A]" />
           <h1 className="font-display text-sm font-semibold tracking-tight text-[#F4F1EA]">
             Torre de Ascensión <span className="text-[#94A3B8]">/</span>{' '}
@@ -347,7 +362,9 @@ export const AscensionTowerView: React.FC<AscensionTowerViewProps> = ({
             </div>
 
             <h2 className="mt-2 font-display text-[32px] font-bold leading-[1.15] tracking-tight text-[#F4F1EA]">
-              Piso {floorCode} · {activeFloorDef.bossName}
+              {run.runMode === 'infinite' && canStartSelectedFloor
+                ? `Piso ${run.currentFloor}`
+                : `Estrato ${floorCode}`} · {activeFloorDef.bossName}
             </h2>
 
             <p className="mt-3 line-clamp-3 text-[13px] leading-relaxed text-[#94A3B8]">
@@ -413,10 +430,13 @@ export const AscensionTowerView: React.FC<AscensionTowerViewProps> = ({
           <div className="border-t border-[#2A2F3A] bg-[#121417] px-6 py-4">
             <button
               type="button"
+              disabled={!canStartSelectedFloor}
               onClick={() => onStartFloor(activeFloorDef)}
-              className="h-[52px] w-full rounded-[2px] bg-[#C8963E] text-sm font-bold tracking-wide text-[#121417] transition hover:brightness-110 cursor-pointer"
+              className="h-[52px] w-full rounded-[2px] bg-[#C8963E] text-sm font-bold tracking-wide text-[#121417] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
             >
-              Iniciar combate del Piso {floorCode}
+              {canStartSelectedFloor
+                ? `Iniciar combate del Piso ${run.currentFloor}`
+                : `Piso activo: ${run.currentFloor}`}
             </button>
             <div className="mt-3 text-center font-mono text-[10px] uppercase tracking-[0.2em] text-[#94A3B8]">
               A-C / SISTEMA 1.1
@@ -431,7 +451,7 @@ export const AscensionTowerView: React.FC<AscensionTowerViewProps> = ({
             <SceneryWebGLBoundary>
               <Canvas camera={{ position: [-0.45, 1.2, 9.2], fov: 38 }}>
                 <TowerMonolithScene
-                  currentFloor={activeFloorDef.floor}
+                  currentFloor={currentStageFloor}
                   clearedFloors={run.clearedFloors}
                   accentHex={FACTION_ACCENTS[run.faction]}
                   onProjectedUpdate={handleProjectedUpdate}
@@ -446,7 +466,7 @@ export const AscensionTowerView: React.FC<AscensionTowerViewProps> = ({
             aria-hidden="true"
           >
             {projectedNodes.map((node) => {
-              const isCurrent = node.floor === activeFloorDef.floor;
+              const isCurrent = node.floor === currentStageFloor;
               const stroke = isCurrent ? '#C8963E' : '#2A2F3A';
               const targetX = node.side === 'right' ? node.x : node.x + 220;
               const targetY = node.y + 18;
@@ -488,8 +508,9 @@ export const AscensionTowerView: React.FC<AscensionTowerViewProps> = ({
             {projectedNodes.map((node) => {
               const floorDef = V6_TOWER_FLOORS[node.floor - 1];
               const fNum = String(node.floor).padStart(2, '0');
-              const isCleared = run.clearedFloors.includes(node.floor);
-              const isCurrent = node.floor === activeFloorDef.floor;
+              const isCurrent = node.floor === currentStageFloor;
+              const isSelected = node.floor === activeFloorDef.floor;
+              const isCleared = run.clearedFloors.some((floor) => getTowerStageFloor(floor) === node.floor);
               const isAltar = node.floor === 5 && !isCleared && !isCurrent;
               const isSummit = node.floor === 8;
 
@@ -500,7 +521,7 @@ export const AscensionTowerView: React.FC<AscensionTowerViewProps> = ({
                 titleText = `${fNum} · COMPLETADO`;
                 subText = 'RUTA ASEGURADA';
               } else if (isCurrent) {
-                titleText = `${fNum} · ${floorDef.bossName.toUpperCase()} · ELO ${floorDef.elo}`;
+                titleText = `${String(run.currentFloor).padStart(2, '0')} · ${floorDef.bossName.toUpperCase()} · ELO ${floorDef.elo}`;
                 subText = 'ACTIVO · COMBATE DISPONIBLE';
               } else if (isAltar) {
                 titleText = '05 · ALTAR DE RELIQUIAS · +1 PERK';
@@ -520,14 +541,14 @@ export const AscensionTowerView: React.FC<AscensionTowerViewProps> = ({
                     top: `${node.y}px`,
                   }}
                   className={`pointer-events-auto absolute w-[min(280px,40%)] rounded-[2px] border px-3 py-2 text-left transition cursor-pointer ${
-                    isCurrent
+                    isSelected
                       ? 'border-[#C8963E] bg-[#121417]/95'
                       : 'border-[#2A2F3A] bg-[#121417]/90 hover:border-[#94A3B8]'
                   }`}
                 >
                   <div
                     className={`font-mono text-[10px] font-semibold tracking-wider tabular-nums ${
-                      isCurrent ? 'text-[#C8963E]' : 'text-[#F4F1EA]'
+                      isSelected ? 'text-[#C8963E]' : 'text-[#F4F1EA]'
                     }`}
                   >
                     {titleText}
@@ -546,7 +567,9 @@ export const AscensionTowerView: React.FC<AscensionTowerViewProps> = ({
               RACHA ACTUAL +{streakCount} · MAESTRÍA {run.masteryPoints ?? 0}
             </div>
             <div className="mt-0.5 font-mono text-[10px] uppercase tracking-widest text-[#94A3B8] tabular-nums">
-              ESTRATO {floorCode} / 08 · {FACTION_LABELS[run.faction]}
+              {run.runMode === 'infinite'
+                ? `PISO ${run.currentFloor} · CICLO ${Math.floor((run.currentFloor - 1) / V6_TOWER_FLOORS.length) + 1} · `
+                : `ESTRATO ${floorCode} / 08 · `}{FACTION_LABELS[run.faction]}
             </div>
           </div>
 
