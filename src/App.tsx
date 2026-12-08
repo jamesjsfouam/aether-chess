@@ -483,6 +483,11 @@ export function App() {
     setSettings(next);
   }, []);
 
+  const handleWebGLUnavailable = useCallback(() => {
+    setViewMode('2d');
+    setIsMatchLoading(false);
+  }, []);
+
   const handleVSComplete = useCallback(() => {
     setShowVSScreen(false);
     if (storyMission) {
@@ -555,6 +560,8 @@ export function App() {
     if (
       inSetup ||
       showVSScreen ||
+      isMatchLoading ||
+      showClashBanner ||
       isGameOver ||
       gamePhase === 'checkmate_cinematic' ||
       isSettingsOpen ||
@@ -605,7 +612,7 @@ export function App() {
     }, 150);
 
     return () => window.clearInterval(id);
-  }, [inSetup, showVSScreen, isGameOver, isSettingsOpen, isHowToPlayOpen, isReplayingHighlights, gameState.turn, timeControl]);
+  }, [inSetup, showVSScreen, isMatchLoading, showClashBanner, isGameOver, isSettingsOpen, isHowToPlayOpen, isReplayingHighlights, gameState.turn, timeControl]);
 
   const triggerComicPop = useCallback(
     (square: Coord, text: string, color = '#facc15') => {
@@ -1339,7 +1346,7 @@ export function App() {
   });
 
   const handleSquareClick = (coord: Coord) => {
-    if (isGameOver || isViewingHistory) return;
+    if (isMatchLoading || showVSScreen || showClashBanner || isGameOver || isViewingHistory) return;
     if (isThinking || gameState.turn === 'b') {
       if (viewMode !== '2d') return;
       const touched = gameState.board[coord.row][coord.col];
@@ -1414,7 +1421,7 @@ export function App() {
   };
 
   const handleActivateAbility = () => {
-    if (!inspectedSquare || !inspectedPiece || gameState.turn !== 'w' || isThinking) return;
+    if (isMatchLoading || showVSScreen || showClashBanner || !inspectedSquare || !inspectedPiece || gameState.turn !== 'w' || isThinking) return;
     if (isToggleAbility(inspectedPiece.abilityId)) {
       const next = toggleModeAbility(gameState, inspectedSquare);
       setGameState(next);
@@ -1431,7 +1438,7 @@ export function App() {
   };
 
   const handlePieceDrop = (from: Coord, to: Coord) => {
-    if (isGameOver || isViewingHistory) return;
+    if (isMatchLoading || showVSScreen || showClashBanner || isGameOver || isViewingHistory) return;
     if ((isThinking || gameState.turn === 'b') && viewMode === '2d') {
       if (displayBoard[from.row][from.col]?.color === 'w') setPremove({ from, to });
       return;
@@ -1704,7 +1711,7 @@ export function App() {
             arenaEnv={activeArena}
             onReady={() => {
               setIsMatchLoading(false);
-              setShowVSScreen(false);
+              handleVSComplete();
             }}
           />
         )}
@@ -1738,6 +1745,7 @@ export function App() {
             colorblindMode={settings.colorblindMode}
             resetCameraSignal={resetCameraSignal}
             campaignFlyInSignal={campaignFlyInSignal}
+            onWebGLUnavailable={handleWebGLUnavailable}
             checkmateCinematicActive={gamePhase === 'checkmate_cinematic'}
             previewCheckmateMeta={previewCheckmateMeta}
             onCheckmateCinematicComplete={handleCheckmateCinematicComplete}

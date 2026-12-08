@@ -106,8 +106,8 @@ export function buildArenaEnvironment(
   let spores: THREE.Points | null = null;
 
   if (envId === 'orbital') {
-    scene.background = new THREE.Color('#040814');
-    scene.fog = new THREE.FogExp2('#050b18', 0.008);
+    scene.background = new THREE.Color('#121417');
+    scene.fog = new THREE.FogExp2('#121417', 0.032);
 
     lights.hemiLight.color.set('#e2e8f0');
     lights.hemiLight.groundColor.set('#0f172a');
@@ -138,19 +138,25 @@ export function buildArenaEnvironment(
     dais.receiveShadow = true;
     group.add(dais);
 
-    // Modular SciFi MegaKit perimeter pylons (clean architectural columns, zero floating skulls)
-    attachArenaProp(group, publicAsset('/assets/arenas/orbital/orbital_beacon.glb'), 3.4, [
-      { x: -5.8, y: -0.2, z: -5.4, rotY: Math.PI / 4 },
-      { x: 5.8, y: -0.2, z: -5.4, rotY: -Math.PI / 4 },
-    ]);
+    for (const x of [-6.35, 6.35]) {
+      const pillar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.23, 0.33, 1.22, 6),
+        new THREE.MeshStandardMaterial({ color: '#40464f', metalness: 0.4, roughness: 0.51 }),
+      );
+      pillar.position.set(x, -0.25, -5.5);
+      group.add(pillar);
+      const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.045, 6),
+        new THREE.MeshStandardMaterial({ color: '#2b7fff', emissive: '#2b7fff', emissiveIntensity: 0.65 }));
+      lamp.position.set(x, 0.39, -5.5);
+      group.add(lamp);
+    }
 
     const rimGlow = new THREE.Mesh(
       new THREE.TorusGeometry(5.98, 0.045, 12, 8),
       new THREE.MeshStandardMaterial({
-        color: '#38bdf8',
-        emissive: '#38bdf8',
-        emissiveIntensity: 1.9,
-        toneMapped: false,
+        color: '#c8963e',
+        emissive: '#c8963e',
+        emissiveIntensity: 0.28,
       })
     );
     rimGlow.rotation.x = Math.PI / 2;
@@ -158,13 +164,13 @@ export function buildArenaEnvironment(
     rimGlow.position.y = -0.2;
     group.add(rimGlow);
 
-    // Distant rotating orbital rings
+    // Fine orbital trajectories recede into the scene.
     const ring1 = new THREE.Mesh(
       new THREE.TorusGeometry(11.5, 0.06, 12, 96),
       new THREE.MeshStandardMaterial({
-        color: '#1e3a5f',
-        emissive: '#38bdf8',
-        emissiveIntensity: 1.35,
+        color: '#354355',
+        emissive: '#2b7fff',
+        emissiveIntensity: 0.12,
         metalness: 0.9,
         roughness: 0.2,
         toneMapped: false,
@@ -178,9 +184,9 @@ export function buildArenaEnvironment(
     const ring2 = new THREE.Mesh(
       new THREE.TorusGeometry(14.8, 0.045, 10, 96),
       new THREE.MeshStandardMaterial({
-        color: '#1e293b',
-        emissive: '#0ea5e9',
-        emissiveIntensity: 1.1,
+        color: '#3a424e',
+        emissive: '#2b7fff',
+        emissiveIntensity: 0.09,
         metalness: 0.85,
         roughness: 0.25,
         toneMapped: false,
@@ -191,16 +197,8 @@ export function buildArenaEnvironment(
     group.add(ring2);
     rings.push(ring2);
 
-    // Modular SciFi MegaKit perimeter columns
-    attachArenaProp(group, publicAsset('/assets/arenas/quantum/data_core.glb'), 4.6, [
-      { x: -7.2, y: -0.25, z: -7.2, rotY: Math.PI / 4 },
-      { x: 7.2, y: -0.25, z: -7.2, rotY: -Math.PI / 4 },
-      { x: -7.2, y: -0.25, z: 7.2, rotY: (3 * Math.PI) / 4 },
-      { x: 7.2, y: -0.25, z: 7.2, rotY: -(3 * Math.PI) / 4 },
-    ]);
-
     // Deep space starfield
-    const count = 420;
+    const count = 150;
     const pos = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
       const r = 14 + Math.random() * 24;
@@ -218,7 +216,7 @@ export function buildArenaEnvironment(
         color: '#bae6fd',
         size: 0.11,
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.31,
       })
     );
     group.add(spores);

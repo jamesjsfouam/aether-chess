@@ -51,6 +51,7 @@ interface Props {
   colorblindMode?: boolean;
   resetCameraSignal?: number;
   campaignFlyInSignal?: number;
+  onWebGLUnavailable?: () => void;
   checkmateCinematicActive?: boolean;
   previewCheckmateMeta?: GameState['checkmateMeta'] | null;
   onCheckmateCinematicComplete?: () => void;
@@ -88,6 +89,7 @@ export const ChessBoard3D = memo(function ChessBoard3D({
   colorblindMode = false,
   resetCameraSignal = 0,
   campaignFlyInSignal = 0,
+  onWebGLUnavailable,
   checkmateCinematicActive = false,
   previewCheckmateMeta = null,
   onCheckmateCinematicComplete,
@@ -103,6 +105,8 @@ export const ChessBoard3D = memo(function ChessBoard3D({
   onSquareClick,
 }: Props) {
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const webGLUnavailable = useRef(onWebGLUnavailable);
+  webGLUnavailable.current = onWebGLUnavailable;
   const onSquareClickRef = useRef(onSquareClick);
   onSquareClickRef.current = onSquareClick;
 
@@ -186,7 +190,16 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     camera.position.set(0, 9.0, 8.8);
     cameraRef.current = camera;
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: qualityRef.current !== 'power_saver',
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      webGLUnavailable.current?.();
+      return;
+    }
     renderer.setSize(width, height);
     const maxDpr =
       qualityRef.current === 'ultra' ? 2 : qualityRef.current === 'high' ? 1.75 : qualityRef.current === 'medium' ? 1.25 : 1;
@@ -287,7 +300,7 @@ export const ChessBoard3D = memo(function ChessBoard3D({
 
     const frameGeo = new THREE.BoxGeometry(8.9, 0.42, 8.9);
     const frameMat = new THREE.MeshPhysicalMaterial({
-      color: 0x1e2636,
+      color: 0x28292c,
       bumpMap: frameBump,
       bumpScale: 0.015,
       roughness: 0.34,
@@ -343,7 +356,7 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     const dial2 = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.22, 0.05), dialMat);
     dial2.position.set(0.3, 0.02, 0.28);
     clockGroup.add(dial2);
-    clockGroup.position.set(5.15, 0.02, 0);
+    clockGroup.position.set(5.15, -0.12, 0);
     clockGroup.rotation.y = -Math.PI / 2;
     scene.add(clockGroup);
 

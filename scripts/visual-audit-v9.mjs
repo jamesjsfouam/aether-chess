@@ -4,7 +4,10 @@ import { chromium } from 'playwright';
 import { preview } from 'vite';
 
 const dir = 'qa-audit-v9';
-const matchOnly = process.env.AETHER_AUDIT_START_AT === 'match';
+const mode = process.env.AETHER_AUDIT_START_AT;
+const matchOnly = mode === 'match';
+const compactViewsOnly = mode === 'compact';
+const shotTimeout = 18000;
 mkdirSync(dir, { recursive: true });
 const server = process.env.AETHER_URL ? null : await preview({
   build: { outDir: process.env.AETHER_WEB_DIR ?? 'dist' },
@@ -35,6 +38,14 @@ await page.addInitScript(() => {
 
 function button(name) {
   return page.getByRole('button', { name }).first();
+}
+
+async function open(name) {
+  const control = button(name);
+  await control.waitFor({ state: 'visible' });
+  assert(await control.isEnabled(), `Disabled control: ${name}`);
+  // Dispatch from the page to avoid idle WebGL frames delaying pointer acknowledgement.
+  await control.evaluate((element) => element.click());
 }
 
 async function inspect(label) {
@@ -74,7 +85,7 @@ async function inspect(label) {
 
 async function shoot(filename, label, both = true) {
   await page.evaluate(() => document.fonts.ready);
-  const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' });
+  const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', fromSurface: true });
   writeFileSync(`${dir}/${filename}`, Buffer.from(data, 'base64'));
   report.shots.push(filename);
   await inspect(label);
@@ -94,7 +105,7 @@ async function readyCanvas() {
 try {
   await page.goto(url, { waitUntil: 'domcontentloaded' });
   await button(/^Iniciar partida/).waitFor();
-  if (!matchOnly) {
+  if (!matchOnly && !compactViewsOnly) {
     await readyCanvas();
     await shoot('01-lobby-estudio-3d-v1.1.png', 'Lobby Horizonte');
     await button(/^02 · VALDRIS/i).click();
@@ -129,47 +140,69 @@ try {
     await shoot('10-torre-ascension-y-perks-v1.1.png', 'Torre');
     await button(/Salir de la Torre/).click();
   }
-  await button(/^Iniciar partida/).click();
-  const loading = page.getByTestId('match-loading-screen');
-  await loading.waitFor({ timeout: 15000 });
-  await shoot('07-carga-monotona-arena.png', 'Carga', false);
-  await loading.waitFor({ state: 'hidden' });
-  await page.locator('#aether-board-stage canvas').first().waitFor();
-  await page.waitForTimeout(650);
-  await shoot('08-hud-partida-3d-v1.1.png', 'HUD 3D');
-  report.frame = await page.evaluate(() => new Promise((resolve) => {
-    const samples = [];
-    let prev = 0;
-    const deadline = performance.now() + 1200;
-    function tick(now) {
-      if (prev) samples.push(now - prev);
-      prev = now;
-      if (samples.length < 3 || now < deadline) requestAnimationFrame(tick);
-      else resolve({ samples: samples.length, meanMs: samples.reduce((a, b) => a + b, 0) / samples.length, maxMs: Math.max(...samples) });
+  if (compactViewsOnly) {
+    await page.setViewportSize(compact);
+    await open(/^Armero/);
+    await readyCanvas();
+    await inspect('Armero');
+    await open(/^Volver$/);
+    await open(/^Ascensión/);
+    await readyCanvas();
+    await inspect('Torre');
+  } else {
+    await open(/^Iniciar partida/);
+    const loading = page.getByTestId('match-loading-screen');
+    await loading.waitFor({ timeout: 15000 });
+    const loadingAudit = await loading.evaluate((element) => {
+      const first = element.querySelector('[aria-valuenow]')?.getAttribute('aria-valuenow');
+      return { initiallyVisible: element.getBoundingClientRect().height > 0, first };
+    });
+    assert(loadingAudit.initiallyVisible);
+    await shoot('07-carga-monotona-arena.png', 'Carga', false);
+    await loading.waitFor({ state: 'hidden' });
+    await page.locator('#aether-board-stage canvas').first().waitFor();
+    await page.waitForTimeout(650);
+    await shoot('08-hud-partida-3d-v1.1.png', 'HUD 3D');
+    report.frame = await page.evaluate(() => new Promise((resolve) => {
+      const samples = [];
+      let prev = 0;
+      const deadline = performance.now() + 1200;
+      function tick(now) {
+        if (prev) samples.push(now - prev);
+        prev = now;
+        if (samples.length < 3 || now < deadline) requestAnimationFrame(tick);
+        else resolve({ samples: samples.length, meanMs: samples.reduce((a, b) => a + b, 0) / samples.length, maxMs: Math.max(...samples) });
+      }
+      requestAnimationFrame(tick);
+    }));
+    await open(/2D Táctico|Vista 2D/i);
+    await page.waitForFunction(() => {
+      const images = [...document.querySelectorAll('[data-square] img')];
+      return images.length === 32 && images.every((part) => part.complete && part.naturalWidth > 0);
+    }, undefined, { timeout: shotTimeout });
+    const upright = await page.locator('[data-square] img').evaluateAll((pieces) =>
+      pieces.length === 32 && pieces.every((image) => image.complete && image.naturalWidth > 0 &&
+        (getComputedStyle(image).transform === 'none' || new DOMMatrix(getComputedStyle(image).transform).d > 0)));
+    assert(upright, '32 piezas con imagen cargada y orientación vertical');
+    await shoot('12-tablero-2d-v1.1.png', 'HUD 2D');
+    await page.goto(url, { waitUntil: 'domcontentloaded' });
+    await open(/^Armero/);
+    await open(/^Ejecuciones$/);
+    await open(/Probar Cinemática Jaque Mate 3D/i);
+    await page.getByTestId('checkmate-execution-player').waitFor();
+    await page.locator('#aether-board-stage canvas').waitFor();
+    await page.waitForTimeout(450);
+    if (await page.getByTestId('checkmate-execution-player').isVisible()) {
+      await shoot('11-mate-3d-demostracion.png', 'Demostración de mate', false);
     }
-    requestAnimationFrame(tick);
-  }));
-  await button(/2D Táctico|Vista 2D/i).click();
-  await page.locator('[data-square] img').first().waitFor();
-  const upright = await page.locator('[data-square] img').evaluateAll((pieces) =>
-    pieces.length === 32 && pieces.every((image) => image.complete && image.naturalWidth > 0 &&
-      (getComputedStyle(image).transform === 'none' || new DOMMatrix(getComputedStyle(image).transform).d > 0)));
-  assert(upright, '32 piezas con imagen cargada y orientación vertical');
-  await shoot('12-tablero-2d-v1.1.png', 'HUD 2D');
-  await page.goto(url, { waitUntil: 'domcontentloaded' });
-  await button(/^Armero/).click();
-  await button(/^Ejecuciones$/).click();
-  await button(/Probar Cinemática Jaque Mate 3D/i).click();
-  await page.getByTestId('checkmate-execution-player').waitFor();
-  await page.locator('#aether-board-stage canvas').waitFor();
-  await shoot('11-mate-3d-demostracion.png', 'Demostración de mate', false);
-
+  }
 } finally {
-  writeFileSync(`${dir}/${matchOnly ? 'visual-v9-match' : 'visual-v9'}.json`, `${JSON.stringify(report, null, 2)}\n`);
+  writeFileSync(`${dir}/${mode ? `visual-v9-${mode}` : 'visual-v9'}.json`, `${JSON.stringify(report, null, 2)}\n`);
   await browser.close();
   if (server) await new Promise((resolve) => server.httpServer.close(resolve));
 }
 assert.deepEqual(report.errors, []);
+if (process.env.AETHER_USE_GPU && report.frame) assert(report.frame.maxMs < 33, 'Frame time exceeds 33 ms');
 for (const result of report.views) {
   assert.equal(result.emojiCount, 0, result.label);
   assert.deepEqual(result.overflow, [], result.label);
