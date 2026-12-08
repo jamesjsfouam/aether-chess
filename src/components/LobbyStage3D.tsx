@@ -1,15 +1,18 @@
+import { publicAsset, STUDIO_ENVIRONMENT } from '../config/assets';
 import React, { Component, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas } from '@react-three/fiber';
 import { Environment } from '@react-three/drei';
-import { useReducedMotion } from 'framer-motion';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type { FactionId, PieceType } from '../engine/types';
-import { DynamicPieceLoader, preloadMatchGlbScenes } from './three/DynamicPieceLoader';
+import type { ArenaEnvironmentId, FactionId, PieceType } from '../engine/types';
+import { ARENA_HDRI_MAP } from './three/ArenaEnvironmentBuilder';
+import { DynamicPieceLoader } from './three/DynamicPieceLoader';
 
 interface LobbyStage3DProps {
   faction: Exclude<FactionId, 'classic'>;
   mode?: 'lobby' | 'campaign';
+  arena?: ArenaEnvironmentId;
+  opponentFaction?: FactionId;
   chapter?: 1 | 2 | 3;
 }
 
@@ -46,55 +49,21 @@ const FACTION_LIGHT_COLORS: Record<Exclude<FactionId, 'classic'>, string> = {
   alien: '#1F8A70',
 };
 
-const StudioFloorAndHall: React.FC<{ faction: Exclude<FactionId, 'classic'> }> = ({ faction }) => {
-  const accent = FACTION_LIGHT_COLORS[faction];
+function StudioFloor() {
+  return <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.66, 0]} receiveShadow>
+    <planeGeometry args={[120, 120]} />
+    <meshStandardMaterial color="#242426" roughness={0.93} />
+  </mesh>;
+}
 
-  return (
-    <group>
-      {/* Lit slate studio floor directly below the pedestal (y = -1.65) */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.65, 0]} receiveShadow>
-        <planeGeometry args={[120, 120]} />
-        <meshStandardMaterial color="#262D3A" roughness={0.55} metalness={0.22} />
-      </mesh>
+const PED_FOOTPRINT = new THREE.Shape([
+  new THREE.Vector2(-4.45, -4.7), new THREE.Vector2(4.45, -4.7),
+  new THREE.Vector2(4.7, -4.45), new THREE.Vector2(4.7, 4.45),
+  new THREE.Vector2(4.45, 4.7), new THREE.Vector2(-4.45, 4.7),
+  new THREE.Vector2(-4.7, 4.45), new THREE.Vector2(-4.7, -4.45),
+]);
 
-      {/* Studio floor concentric inlay rings around the pedestal */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[1.35, -1.63, -1.2]}>
-        <ringGeometry args={[4.4, 4.52, 64]} />
-        <meshBasicMaterial color="#C8963E" transparent opacity={0.55} />
-      </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[1.35, -1.63, -1.2]}>
-        <ringGeometry args={[5.4, 5.46, 64]} />
-        <meshBasicMaterial color={accent} transparent opacity={0.35} />
-      </mesh>
-
-      {/* Architectural studio columns & arch framing directly behind the board in camera view */}
-      {[-3.6, -0.4, 3.8, 6.8].map((x, idx) => (
-        <group key={x} position={[x, 0.7, -5.2 - (idx % 2) * 0.9]}>
-          <mesh receiveShadow castShadow>
-            <boxGeometry args={[0.78, 5.4, 0.78]} />
-            <meshStandardMaterial color="#232936" metalness={0.45} roughness={0.45} />
-          </mesh>
-          <mesh position={[0, 0, 0.41]}>
-            <boxGeometry args={[0.07, 4.8, 0.04]} />
-            <meshBasicMaterial color={idx % 2 === 0 ? '#C8963E' : accent} />
-          </mesh>
-        </group>
-      ))}
-
-      {/* Back studio wall catching warm & faction key lights */}
-      <mesh position={[1.4, 1.4, -7.8]} receiveShadow>
-        <planeGeometry args={[32, 12]} />
-        <meshStandardMaterial color="#1E2430" roughness={0.68} metalness={0.2} />
-      </mesh>
-      <pointLight position={[1.4, 2.2, -3.8]} intensity={18} distance={20} color="#F4F1EA" />
-      <pointLight position={[-3.2, 1.6, -3.5]} intensity={12} distance={16} color="#C8963E" />
-      <pointLight position={[5.6, 1.6, -3.5]} intensity={12} distance={16} color={accent} />
-    </group>
-  );
-};
-
-const Studio32PieceBoard: React.FC<{ faction: Exclude<FactionId, 'classic'> }> = ({ faction }) => {
-  const boardRef = useRef<THREE.Group | null>(null);
+const Studio32PieceBoard: React.FC<{ faction: Exclude<FactionId, 'classic'>; opponentFaction?: FactionId }> = ({ faction, opponentFaction = faction }) => {
   const tilesRef = useRef<THREE.InstancedMesh | null>(null);
 
   useLayoutEffect(() => {
@@ -102,7 +71,7 @@ const Studio32PieceBoard: React.FC<{ faction: Exclude<FactionId, 'classic'> }> =
     if (!tiles) return;
     const transform = new THREE.Matrix4();
     const light = new THREE.Color('#E6E1D6');
-    const dark = new THREE.Color('#4A5568');
+    const dark = new THREE.Color('#3E4248');
     for (let i = 0; i < 64; i++) {
       const row = Math.floor(i / 8);
       const col = i % 8;
@@ -112,12 +81,6 @@ const Studio32PieceBoard: React.FC<{ faction: Exclude<FactionId, 'classic'> }> =
     tiles.instanceMatrix.needsUpdate = true;
     if (tiles.instanceColor) tiles.instanceColor.needsUpdate = true;
   }, []);
-
-  useFrame((state) => {
-    if (boardRef.current) {
-      boardRef.current.rotation.y = Math.sin(state.clock.elapsedTime * 0.14) * 0.08 - 0.34;
-    }
-  });
 
   const pieces = useMemo(() => {
     const list: { key: string; type: PieceType; color: 'w' | 'b'; pos: [number, number, number] }[] = [];
@@ -133,48 +96,33 @@ const Studio32PieceBoard: React.FC<{ faction: Exclude<FactionId, 'classic'> }> =
 
   return (
     <>
-      <ambientLight intensity={0.6} />
-      <directionalLight position={[6, 10, 5]} intensity={2.0} color="#F4F1EA" />
-      <directionalLight position={[-6, 7, -5]} intensity={1.35} color={FACTION_LIGHT_COLORS[faction]} />
+      <hemisphereLight args={['#F4F1EA', '#5e5a55', 1.35]} />
+      <directionalLight position={[3, 9, 5]} intensity={2.1} color="#FFF7E8" castShadow
+        shadow-mapSize={[1024, 1024]} shadow-camera-left={-7} shadow-camera-right={7}
+        shadow-camera-top={7} shadow-camera-bottom={-7} shadow-normalBias={0.035} />
+      <directionalLight position={[-6, 6, -3]} intensity={1.1} color="#CFD3DC" />
+      <pointLight position={[4, 2, -4]} intensity={9} distance={11} color={FACTION_LIGHT_COLORS[faction]} />
+      <StudioFloor />
 
-      <StudioFloorAndHall faction={faction} />
-
-      <group ref={boardRef} position={[1.35, -0.58, -1.2]} rotation={[0, -0.34, 0]} scale={[0.74, 0.74, 0.74]}>
-        {/* Stepped volcanic stone mineral pedestal resting flush on y = -1.65 floor */}
-        <mesh position={[0, -0.34, 0]} receiveShadow>
-          <boxGeometry args={[9.4, 0.56, 9.4]} />
-          <meshStandardMaterial
-            color="#181b21"
-            metalness={0.28}
-            roughness={0.52}
-          />
+      <group position={[1.55, -0.53, -1.15]} rotation={[0, -0.32, 0]} scale={0.75}>
+        <mesh position={[0, -1.45, 0]} rotation={[-Math.PI / 2, 0, 0]} castShadow receiveShadow>
+          <extrudeGeometry args={[PED_FOOTPRINT, { depth: 1.32, bevelSize: 0.08, bevelThickness: 0.06, bevelSegments: 2 }]} />
+          <meshStandardMaterial color="#252528" roughness={0.83} metalness={0.06} />
         </mesh>
-        <mesh position={[0, -1.03, 0]} receiveShadow>
-          <boxGeometry args={[10.6, 0.84, 10.6]} />
-          <meshStandardMaterial
-            color="#121417"
-            metalness={0.22}
-            roughness={0.68}
-          />
-        </mesh>
-        <mesh position={[0, -0.055, 0]}>
-          <boxGeometry args={[9.48, 0.03, 9.48]} />
-          <meshStandardMaterial
-            color="#C8963E"
-            metalness={0.85}
-            roughness={0.28}
-          />
+        <mesh position={[0, -0.095, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[0.91, 0.91, 1]}>
+          <extrudeGeometry args={[PED_FOOTPRINT, { depth: 0.027, bevelEnabled: false }]} />
+          <meshStandardMaterial color="#C8963E" roughness={0.45} metalness={0.64} />
         </mesh>
 
         <instancedMesh ref={tilesRef} args={[undefined, undefined, 64]} receiveShadow>
-          <boxGeometry args={[0.985, 0.09, 0.985]} />
-          <meshStandardMaterial metalness={0.12} roughness={0.42} />
+          <boxGeometry args={[0.996, 0.09, 0.996]} />
+          <meshStandardMaterial metalness={0.08} roughness={0.62} />
         </instancedMesh>
 
         <Suspense fallback={null}>
           {pieces.map((p) => (
             <group key={p.key} position={p.pos}>
-              <DynamicPieceLoader faction={faction} pieceType={p.type} color={p.color} />
+              <DynamicPieceLoader faction={p.color === 'b' ? opponentFaction : faction} pieceType={p.type} color={p.color} />
             </group>
           ))}
         </Suspense>
@@ -183,75 +131,91 @@ const Studio32PieceBoard: React.FC<{ faction: Exclude<FactionId, 'classic'> }> =
   );
 };
 
+function terrainHeight(x: number, z: number, chapter: number): number {
+  const base = Math.sin(x * 0.48 + chapter) * 0.45 + Math.cos(z * 0.55 - chapter * 0.6) * 0.38;
+  const rim = Math.sin((x + z) * 0.8) * 0.15;
+  const outcrop = Math.cos(x * 2.6 + z * 1.9) * 0.048;
+  return base + rim + outcrop;
+}
+
+function contourMap(terrain: THREE.PlaneGeometry) {
+  const points: number[] = [];
+  const vertices = terrain.getAttribute('position');
+  const indices = terrain.getIndex();
+  if (!indices) return new THREE.BufferGeometry();
+  for (const level of [-0.65, -0.45, -0.25, -0.05, 0.15, 0.35, 0.55, 0.75]) {
+    for (let i = 0; i < indices.count; i += 3) {
+      const corners = [indices.getX(i), indices.getX(i + 1), indices.getX(i + 2)];
+      const crossings: number[] = [];
+      for (let edge = 0; edge < 3; edge++) {
+        const a = corners[edge];
+        const b = corners[(edge + 1) % 3];
+        const ya = vertices.getY(a);
+        const yb = vertices.getY(b);
+        if ((ya >= level) === (yb >= level)) continue;
+        const t = (level - ya) / (yb - ya);
+        crossings.push(THREE.MathUtils.lerp(vertices.getX(a), vertices.getX(b), t), level + 0.012,
+          THREE.MathUtils.lerp(vertices.getZ(a), vertices.getZ(b), t));
+      }
+      if (crossings.length === 6) points.push(...crossings);
+    }
+  }
+  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+}
+
 const CampaignTerrain3D: React.FC<{ faction: Exclude<FactionId, 'classic'>; chapter: 1 | 2 | 3 }> = ({
   faction,
   chapter,
 }) => {
-  const terrainRef = useRef<THREE.Group | null>(null);
   const [propsGroup, setPropsGroup] = useState<THREE.Group | null>(null);
 
   const terrainGeo = useMemo(() => {
-    const geo = new THREE.PlaneGeometry(18, 12, 48, 32);
+    const geo = new THREE.PlaneGeometry(14, 9, 32, 24);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const z = pos.getZ(i);
-      const ridge =
-        Math.sin(x * 0.48 + chapter) * 0.45 +
-        Math.cos(z * 0.55 - chapter * 0.6) * 0.38 +
-        Math.sin((x + z) * 0.8) * 0.16;
-      pos.setY(i, ridge);
+      pos.setY(i, terrainHeight(x, z, chapter));
     }
     geo.computeVertexNormals();
     return geo;
   }, [chapter]);
 
-  useEffect(() => {
-    return () => terrainGeo.dispose();
-  }, [terrainGeo]);
+  const contours = useMemo(() => contourMap(terrainGeo), [terrainGeo]);
+  useEffect(() => () => { terrainGeo.dispose(); contours.dispose(); }, [terrainGeo, contours]);
 
   useEffect(() => {
     let active = true;
-    const urls =
-      chapter === 1
-        ? [
-            '/assets/models/arenas/horizonte/Column_Astra.gltf',
-            '/assets/models/arenas/horizonte/Column_Hollow.gltf',
-            '/assets/models/arenas/horizonte/Column_MetalSupport.gltf',
-          ]
-        : chapter === 2
-        ? [
-            '/assets/models/arenas/valdris/Corner_ExteriorWide_Brick.gltf',
-            '/assets/models/arenas/valdris/Balcony_Cross_Corner.gltf',
-            '/assets/models/arenas/valdris/Corner_Exterior_Brick.gltf',
-          ]
-        : [
-            '/assets/models/arenas/horizonte/Alien_Cyclop.gltf',
-            '/assets/models/arenas/horizonte/Alien_Oculichrysalis.gltf',
-            '/assets/models/arenas/horizonte/Alien_Scolitex.gltf',
-          ];
-
+    const sites = chapter === 1
+      ? ['orbital/orbital_beacon.glb', 'quantum/ion_drive.glb']
+      : chapter === 2
+        ? ['sanctuary/obsidian_pedestal.glb', 'sanctuary/sanctuary_lantern.glb']
+        : ['hive/amber_crystal.glb', 'hive/amber_crystal.glb', 'hive/amber_crystal.glb'];
+    const urls = sites.map((name) => publicAsset('assets/arenas/' + name));
     Promise.all(urls.map(loadCachedGltf)).then((scenes) => {
       if (!active) return;
       const g = new THREE.Group();
-      const placements: [number, number, number, number][] = [
-        [-4.8, 0.1, -2.4, 0.4],
-        [4.5, 0.15, -2.6, -0.5],
-        [0.4, 0.25, -3.5, 0.15],
+      const placements: [number, number, number][] = [
+        [-4.8, -2.0, 0.4],
+        [4.5, -2.6, -0.5],
+        [0.4, -3.1, 0.15],
       ];
       scenes.forEach((sc, idx) => {
         if (!sc) return;
         const clone = sc.clone();
         const box = new THREE.Box3().setFromObject(clone);
-        const sz = new THREE.Vector3();
-        box.getSize(sz);
-        const s = sz.y > 0.01 ? 2.8 / sz.y : 1;
+        const sz = box.getSize(new THREE.Vector3());
+        const center = box.getCenter(new THREE.Vector3());
+        const s = (chapter === 3 ? 1.8 - idx * 0.28 : 2.2 - idx * 0.28) / Math.max(sz.x, sz.y, sz.z, 0.01);
         clone.scale.setScalar(s);
-        const [x, y, z, ry] = placements[idx];
-        clone.position.set(x, y, z);
-        clone.rotation.y = ry;
-        g.add(clone);
+        const [x, z, ry] = placements[idx];
+        clone.position.set(-center.x * s, -box.min.y * s, -center.z * s);
+        const anchor = new THREE.Group();
+        anchor.position.set(x, terrainHeight(x, z, chapter) - 0.11, z);
+        anchor.rotation.y = ry;
+        anchor.add(clone);
+        g.add(anchor);
       });
       setPropsGroup(g);
     });
@@ -259,12 +223,6 @@ const CampaignTerrain3D: React.FC<{ faction: Exclude<FactionId, 'classic'>; chap
       active = false;
     };
   }, [chapter]);
-
-  useFrame((state) => {
-    if (terrainRef.current) {
-      terrainRef.current.rotation.y = Math.sin(state.clock.elapsedTime * 0.1) * 0.05 - 0.12;
-    }
-  });
 
   const accent = FACTION_LIGHT_COLORS[faction];
 
@@ -274,17 +232,22 @@ const CampaignTerrain3D: React.FC<{ faction: Exclude<FactionId, 'classic'>; chap
       <directionalLight position={[6, 9, 4]} intensity={1.7} color="#F4F1EA" />
       <pointLight position={[0, 4, 2]} intensity={8} distance={20} color={accent} />
 
-      <group ref={terrainRef} position={[1.2, -1.5, -2.2]} rotation={[0.2, -0.12, 0]}>
+      <group position={[1.65, -1.3, -2.6]} rotation={[0.16, -0.17, 0]}>
+        <mesh position={[0, -1.1, 0]}>
+          <boxGeometry args={[14.06, 0.3, 9.06]} />
+          <meshStandardMaterial color="#292a2c" roughness={0.95} />
+        </mesh>
         <mesh geometry={terrainGeo} receiveShadow>
           <meshStandardMaterial
-            color={chapter === 2 ? '#231f1b' : chapter === 3 ? '#131d1a' : '#161b24'}
+            color={chapter === 2 ? '#55483b' : chapter === 3 ? '#344741' : '#3c4854'}
             roughness={0.78}
-            metalness={0.18}
+            metalness={0.06}
+            flatShading
           />
         </mesh>
-        <mesh geometry={terrainGeo} position={[0, 0.015, 0]}>
-          <meshBasicMaterial color={accent} wireframe transparent opacity={0.09} />
-        </mesh>
+        <lineSegments geometry={contours}>
+          <lineBasicMaterial color={accent} transparent opacity={0.34} />
+        </lineSegments>
         <Suspense fallback={null}>
           {propsGroup && <primitive object={propsGroup} />}
         </Suspense>
@@ -297,38 +260,36 @@ export const LobbyStage3D: React.FC<LobbyStage3DProps> = ({
   faction,
   mode = 'lobby',
   chapter = 1,
+  arena,
+  opponentFaction,
 }) => {
-  const reducedMotion = useReducedMotion();
-  useEffect(() => {
-    void preloadMatchGlbScenes(['future', 'medieval', 'alien']);
-  }, []);
 
   return (
     <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0">
       <WebGLBoundary>
         <Canvas
-          dpr={[1, 1.5]}
-          frameloop={reducedMotion ? 'demand' : 'always'}
-          camera={{ position: [0, 3.6, 8.6], fov: 42 }}
+          dpr={1}
+          frameloop="demand"
+          shadows
+          camera={{ position: [0, 5.8, 11.5], fov: 39 }}
           gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
-          onCreated={({ gl }) => {
+          onCreated={({ gl, camera }) => {
+            camera.lookAt(0.47, -0.28, -0.95);
+            gl.toneMapping = THREE.ACESFilmicToneMapping;
             gl.toneMappingExposure = 0.88;
           }}
         >
-          <color attach="background" args={['#181D26']} />
-          <fogExp2 attach="fog" args={['#181D26', 0.022]} />
+          <color attach="background" args={['#121417']} />
+          <fogExp2 attach="fog" args={['#121417', 0.042]} />
           {mode === 'lobby' ? (
-            <Studio32PieceBoard faction={faction} />
+            <Studio32PieceBoard faction={faction} opponentFaction={opponentFaction} />
           ) : (
             <CampaignTerrain3D faction={faction} chapter={chapter} />
           )}
           <Suspense fallback={null}>
             <Environment
-              files="/assets/hdri/photo_studio_loft_hall_4k.exr"
-              background
-              backgroundBlurriness={0.14}
-              backgroundIntensity={0.85}
-              environmentIntensity={0.88}
+              files={arena ? ARENA_HDRI_MAP[arena] : STUDIO_ENVIRONMENT}
+              environmentIntensity={0.78}
             />
           </Suspense>
         </Canvas>

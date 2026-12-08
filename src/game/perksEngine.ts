@@ -11,6 +11,7 @@ export type SurvivingRoster = Record<Exclude<PerkScope, 'global'>, number>;
 
 export interface TowerRunState {
   seed: string;
+  draftReroll?: number;
   currentFloor: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
   clearedFloors: number[];
   faction: V6FactionId;
@@ -132,9 +133,9 @@ export function getPerkStackingBadge(
   currentStacks: number
 ): string {
   if (perk.stacking === 'unique') {
-    return 'ÚNICO · NO SE REPITE';
+    return 'Único [1/1]';
   }
-  return `ACUMULABLE · MÁX ×${perk.maxStacks} (ACTUAL ×${currentStacks})`;
+  return `Acumulable ×${currentStacks} / ${perk.maxStacks}`;
 }
 
 /**

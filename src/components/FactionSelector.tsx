@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  Maximize,
   BookOpen,
   Music,
   Puzzle,
@@ -26,6 +27,7 @@ import {
   getDeckEnergyCost,
 } from '../engine/factions';
 import type {
+  ArenaEnvironmentId,
   BossLevel,
   DeckConfig,
   DifficultyId,
@@ -42,6 +44,8 @@ interface Props {
   initialGameMode: GameMode;
   initialBossLevel: BossLevel;
   initialAiFaction: FactionId;
+  selectedArena: ArenaEnvironmentId;
+  onChangeArena: (arena: ArenaEnvironmentId) => void;
   savedCampaignRun: CampaignRunState | null;
   autoArena: boolean;
   onToggleAutoArena: () => void;
@@ -122,10 +126,10 @@ export function FactionSelector(props: Props) {
     },
     {
       title: 'Duelo vs IA',
-      subtitle: 'Combate táctico vs IA',
+      subtitle: 'Facciones, arena y reloj',
       icon: Swords,
       accent: '#C8963E',
-      select: () => handleLaunchMode('stockfish'),
+      select: () => setSection('duel'),
     },
     {
       title: 'Ascensión',
@@ -194,9 +198,9 @@ export function FactionSelector(props: Props) {
   }
 
   return (
-    <main className="relative h-dvh w-screen overflow-hidden bg-[#121417] text-[#F4F1EA]">
+    <main data-studio-view={section} className="relative h-dvh w-screen overflow-hidden bg-[#121417] text-[#F4F1EA]">
       {/* 100vw x 100vh 3D Mineral Studio Diorama */}
-      <LobbyStage3D faction={backdrop} />
+      <LobbyStage3D faction={backdrop} opponentFaction={section === 'duel' ? aiFaction : undefined} arena={section === 'duel' ? props.selectedArena : undefined} />
 
       {/* Left Fixed Rail (280px in Hub; Figma Brand Book A-C / v1.1, z-30 always visible) */}
       <aside
@@ -252,12 +256,15 @@ export function FactionSelector(props: Props) {
               <BookOpen size={14} strokeWidth={1.75} />
             </button>
             <button
-              onClick={props.onOpenSettings}
-              aria-label="Ajustes"
-              title="Ajustes"
+              onClick={() => {
+                if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+                else void document.documentElement.requestFullscreen?.().catch(() => {});
+              }}
+              aria-label="Pantalla completa"
+              title="Pantalla completa"
               className="flex h-7 w-7 items-center justify-center rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] text-[#94A3B8] hover:border-[#94A3B8] hover:text-[#F4F1EA] cursor-pointer"
             >
-              <Settings size={14} strokeWidth={1.75} />
+              <Maximize size={14} strokeWidth={1.75} />
             </button>
           </div>
         </header>
@@ -280,7 +287,7 @@ export function FactionSelector(props: Props) {
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-medium text-[#F4F1EA]">{title}</div>
-                    <div className="truncate text-[11px] text-[#94A3B8]">{subtitle}</div>
+                    <div className="text-[11px] leading-tight text-[#94A3B8]">{subtitle}</div>
                   </div>
                   <ArrowRight
                     size={15}
@@ -325,11 +332,18 @@ export function FactionSelector(props: Props) {
                         value={gameMode}
                         onChange={(e) => setGameMode(e.target.value as GameMode)}
                       >
-                        <option value="tactical">Táctico</option>
+                        <option value="tactical">Facciones tácticas</option>
                         <option value="overpowered">Overpowered</option>
                       </select>
                     </label>
                   )}
+                  <label className="text-[11px] font-medium text-[#94A3B8]">
+                    Arena
+                    <select className={`${fieldClass} mt-1`} value={props.selectedArena} onChange={(event) => props.onChangeArena(event.target.value as ArenaEnvironmentId)}>
+                      <option value="orbital">Orbital Horizonte</option><option value="obsidian">Obsidiana Valdris</option>
+                      <option value="forge">Forja Estelar</option><option value="hive">Colmena Xylar</option><option value="quantum">Observatorio</option>
+                    </select>
+                  </label>
                   {!isTower && gameMode === 'overpowered' && (
                     <label className="text-[11px] font-medium text-[#94A3B8]">
                       Comandante
@@ -375,7 +389,7 @@ export function FactionSelector(props: Props) {
             <label className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-wider text-[#94A3B8]">
               <span className="shrink-0">Facción</span>
               <select
-                className="w-[176px] text-ellipsis rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] px-2 py-1 font-mono text-[11px] text-[#F4F1EA] outline-none focus:border-[#C8963E]"
+                className="w-[176px] min-h-[28px] rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] px-2 py-1 font-mono text-[11px] text-[#F4F1EA] outline-none focus:border-[#C8963E]"
                 value={activeFactionMode}
                 onChange={(e) => {
                   const faction = e.target.value as (typeof factions)[number];
@@ -397,7 +411,7 @@ export function FactionSelector(props: Props) {
             <label className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-wider text-[#94A3B8]">
               <span className="shrink-0">Rival</span>
               <select
-                className="w-[176px] text-ellipsis rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] px-2 py-1 font-mono text-[11px] text-[#F4F1EA] outline-none focus:border-[#C8963E]"
+                className="w-[176px] min-h-[28px] rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] px-2 py-1 font-mono text-[11px] text-[#F4F1EA] outline-none focus:border-[#C8963E]"
                 value={aiFaction}
                 onChange={(e) => setAiFaction(e.target.value as FactionId)}
               >
@@ -413,7 +427,7 @@ export function FactionSelector(props: Props) {
             <label className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-wider text-[#94A3B8]">
               <span className="shrink-0">Nivel IA</span>
               <select
-                className="w-[176px] text-ellipsis rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] px-2 py-1 font-mono text-[11px] text-[#F4F1EA] outline-none focus:border-[#C8963E]"
+                className="w-[176px] min-h-[28px] rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] px-2 py-1 font-mono text-[11px] text-[#F4F1EA] outline-none focus:border-[#C8963E]"
                 value={difficulty}
                 onChange={(e) => setDifficulty(e.target.value as DifficultyId)}
               >
@@ -428,7 +442,7 @@ export function FactionSelector(props: Props) {
             <label className="flex items-center justify-between gap-2 text-[10px] font-mono uppercase tracking-wider text-[#94A3B8]">
               <span className="shrink-0">Reloj</span>
               <select
-                className="w-[176px] text-ellipsis rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] px-2 py-1 font-mono text-[11px] text-[#F4F1EA] outline-none focus:border-[#C8963E]"
+                className="w-[176px] min-h-[28px] rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] px-2 py-1 font-mono text-[11px] text-[#F4F1EA] outline-none focus:border-[#C8963E]"
                 value={timeControl}
                 onChange={(e) => setTimeControl(e.target.value as TimeControlId)}
               >
@@ -446,7 +460,7 @@ export function FactionSelector(props: Props) {
               type="checkbox"
               checked={props.autoArena}
               onChange={props.onToggleAutoArena}
-              className="accent-[#C8963E]"
+              className="ac-checkbox accent-[#C8963E]"
             />
             Rotación aleatoria de arena
           </label>
@@ -465,7 +479,7 @@ export function FactionSelector(props: Props) {
               </div>
               <div className="flex items-center justify-between pt-1 font-mono text-[10px] text-[#94A3B8]">
                 <span>A-C / v1.1 · Escritorio</span>
-                <span>60 FPS</span>
+                <span>Escritorio</span>
               </div>
             </div>
           )}

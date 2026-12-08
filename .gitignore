@@ -33,3 +33,6 @@ public/assets/textures/board/
 
 .env
 .env.local
+
+dist-web/
+qa-audit-v9/*.png

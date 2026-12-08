@@ -1,3 +1,4 @@
+import { publicAsset } from '../config/assets';
 import { applyRawBoardMove, evaluateLaserExposure } from './chessRules';
 import { BOSS_DIFFICULTY, DIFFICULTIES } from './factions';
 import { uciToCoords } from './fen';
@@ -159,7 +160,7 @@ export class StockfishBridge {
       return;
     }
     try {
-      this.worker = new Worker('/stockfish/stockfish-19-lite-single.js');
+      this.worker = new Worker(publicAsset('/stockfish/stockfish-19-lite-single.js'));
       this.readyPromise = new Promise<void>((resolve) => {
         let gotUciOk = false;
         const uciTimer = window.setTimeout(() => {

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { ArrowLeft, ArrowRight, Check, Lock, Shield, Swords, Target } from 'lucide-react';
 import { STORY_CHAPTERS, STORY_MISSIONS, type StoryMission } from '../engine/campaign';
+import { FactionPieceSVG } from './pieces/FactionPieceSVG';
 import { PIECE_LABELS } from '../engine/factions';
 import type { FactionId } from '../engine/types';
 import { LobbyStage3D } from './LobbyStage3D';
@@ -29,12 +30,12 @@ const CHAPTER_CODES: Record<ChapterFaction, { code: string; name: string; sub: s
 };
 
 const NODE_POSITIONS: { x: number; y: number }[] = [
-  { x: 14, y: 66 },
-  { x: 29, y: 42 },
-  { x: 45, y: 58 },
-  { x: 61, y: 34 },
-  { x: 76, y: 52 },
-  { x: 89, y: 28 },
+  { x: 13, y: 69 },
+  { x: 27, y: 51 },
+  { x: 42, y: 61 },
+  { x: 56, y: 40 },
+  { x: 70, y: 44 },
+  { x: 85, y: 26 },
 ];
 
 export const StoryCampaign: React.FC<Props> = ({ cleared, onBack, onStart }) => {
@@ -84,7 +85,7 @@ export const StoryCampaign: React.FC<Props> = ({ cleared, onBack, onStart }) => 
   };
 
   return (
-    <main className="relative flex h-dvh w-screen flex-col overflow-hidden bg-[#121417] text-[#F4F1EA]">
+    <main data-studio-view="campaign" className="relative flex h-dvh w-screen flex-col overflow-hidden bg-[#121417] text-[#F4F1EA]">
       <LobbyStage3D
         faction={chapter.faction}
         mode="campaign"
@@ -114,7 +115,7 @@ export const StoryCampaign: React.FC<Props> = ({ cleared, onBack, onStart }) => 
             <ArrowLeft size={15} strokeWidth={1.75} />
             Volver
           </button>
-          <span className="truncate font-display text-sm font-bold text-[#F4F1EA]">
+          <span className="font-display text-sm font-bold text-[#F4F1EA]">
             Campaña / {mission.title}
           </span>
         </div>
@@ -126,9 +127,9 @@ export const StoryCampaign: React.FC<Props> = ({ cleared, onBack, onStart }) => 
       </header>
 
       {/* Split Workspace: 340px Left Editorial Column + 3D Topographic Map */}
-      <div className="relative z-20 flex min-h-0 flex-1">
+      <div className="relative z-20 flex min-h-0 flex-1 flex-col overflow-y-auto sm:flex-row sm:overflow-hidden">
         {/* Left Editorial Column (340px) */}
-        <aside className="flex h-full w-full shrink-0 flex-col justify-between border-r border-[#2A2F3A] bg-[#121417]/95 sm:w-[340px]">
+        <aside className="flex w-full shrink-0 sm:h-full flex-col justify-between border-r border-[#2A2F3A] bg-[#121417]/95 sm:w-[340px]">
           <div className="min-h-0 flex-1 overflow-y-auto p-5 space-y-5">
             {/* Chapter Selector */}
             <div className="grid grid-cols-3 gap-1.5">
@@ -140,13 +141,15 @@ export const StoryCampaign: React.FC<Props> = ({ cleared, onBack, onStart }) => 
                     key={ch.faction}
                     type="button"
                     onClick={() => handleSelectChapter(idx)}
+                    aria-label={`Capítulo ${idx + 1} · ${chMeta.name}`}
+                    aria-pressed={active}
                     style={{ borderColor: active ? CHAPTER_COLORS[ch.faction] : '#2A2F3A' }}
                     className={`rounded-[2px] border px-2 py-2 text-left font-mono text-[10px] transition cursor-pointer ${
                       active ? 'bg-[#1A1D23] text-[#F4F1EA]' : 'bg-[#121417] text-[#94A3B8] hover:text-[#F4F1EA]'
                     }`}
                   >
                     <div>CAP {idx === 0 ? 'I' : idx === 1 ? 'II' : 'III'}</div>
-                    <div className="truncate font-medium">{chMeta.name}</div>
+                    <div className="font-medium">{chMeta.name}</div>
                   </button>
                 );
               })}
@@ -193,6 +196,13 @@ export const StoryCampaign: React.FC<Props> = ({ cleared, onBack, onStart }) => 
                 </div>
               </div>
             </div>
+            <details className="ac-campaign-dossier">
+              <summary>Informe de misión</summary>
+              {mission.prologue.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+              <h2><FactionPieceSVG type={mission.unlockedRole} faction={mission.faction} color="w" className="h-9 w-9" />{mission.unitDossier.unitName}</h2>
+              <p>{mission.unitDossier.history}</p>
+              <p>{mission.unitDossier.synergyTip}</p>
+            </details>
           </div>
 
           {/* Bottom Oro Viejo CTA */}
@@ -212,7 +222,7 @@ export const StoryCampaign: React.FC<Props> = ({ cleared, onBack, onStart }) => 
         {/* Right 3D Topographic Map Workspace */}
         <section
           data-testid="campaign-conduit-map"
-          className="relative hidden flex-1 overflow-hidden sm:block"
+          className="relative min-h-[400px] flex-1 overflow-hidden"
         >
           {/* Luminous Route SVG Connecting the 6 3D Terrain Nodes */}
           <svg
@@ -230,9 +240,11 @@ export const StoryCampaign: React.FC<Props> = ({ cleared, onBack, onStart }) => 
                   y1={pos.y}
                   x2={next.x}
                   y2={next.y}
-                  stroke={isUnlocked ? accent : '#2A2F3A'}
-                  strokeWidth="0.45"
-                  strokeDasharray={isUnlocked ? undefined : '1.2 1.2'}
+                  stroke={isUnlocked ? '#C8963E' : '#78716a'}
+                  strokeWidth="1.3"
+                  pathLength="1"
+                  vectorEffect="non-scaling-stroke"
+                  strokeDasharray={isUnlocked ? undefined : '0.08 0.07'}
                 />
               );
             })}
@@ -250,14 +262,17 @@ export const StoryCampaign: React.FC<Props> = ({ cleared, onBack, onStart }) => 
                 key={entry.id}
                 type="button"
                 onClick={() => setSelectedId(entry.id)}
+                aria-pressed={isSelected}
+                aria-label={`Misión ${entry.level} · ${entry.title}`}
+                data-available={isUnlocked && !isCleared || undefined}
                 style={{
                   left: `${pos.x}%`,
                   top: `${pos.y}%`,
                   borderColor: isSelected ? accent : '#2A2F3A',
                 }}
-                className={`group absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-start gap-0.5 rounded-[2px] border bg-[#121417]/94 px-3 py-2 text-left transition hover:border-[#F4F1EA] cursor-pointer ${
-                  isSelected ? 'border-2 shadow-xl' : ''
-                } ${!isUnlocked ? 'opacity-60' : ''}`}
+                className={`ac-campaign-node group absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-start gap-0.5 rounded-[2px] border bg-[#121417]/94 px-3 py-2 text-left transition hover:border-[#F4F1EA] cursor-pointer ${
+                  isSelected ? 'shadow-xl' : ''
+                } ${!isUnlocked ? 'border-dashed' : ''}`}
               >
                 <div className="flex items-center gap-2 font-mono text-[10px] tabular-nums text-[#94A3B8]">
                   <span>0{entry.level}</span>
@@ -269,7 +284,7 @@ export const StoryCampaign: React.FC<Props> = ({ cleared, onBack, onStart }) => 
                     <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: accent }} />
                   )}
                 </div>
-                <div className="whitespace-nowrap text-xs font-medium text-[#F4F1EA]">
+                <div className="ac-campaign-node-title text-xs font-medium text-[#F4F1EA]">
                   {entry.title}
                 </div>
               </button>
@@ -277,7 +292,7 @@ export const StoryCampaign: React.FC<Props> = ({ cleared, onBack, onStart }) => 
           })}
 
           {/* Bottom-Right 3 Horizontal Chapter Progress Cards */}
-          <div className="pointer-events-auto absolute bottom-6 right-6 flex gap-3">
+          <div className="pointer-events-auto absolute bottom-6 left-4 right-4 grid grid-cols-3 gap-2">
             {STORY_CHAPTERS.map((ch, idx) => {
               const meta = CHAPTER_CODES[ch.faction];
               const chCleared = STORY_MISSIONS.filter(
@@ -290,8 +305,8 @@ export const StoryCampaign: React.FC<Props> = ({ cleared, onBack, onStart }) => 
                   type="button"
                   onClick={() => handleSelectChapter(idx)}
                   style={{ borderColor: active ? CHAPTER_COLORS[ch.faction] : '#2A2F3A' }}
-                  className={`flex w-[210px] flex-col gap-1 rounded-[2px] bg-[#121417]/95 px-3.5 py-2.5 text-left transition cursor-pointer ${
-                    active ? 'border-2' : 'border hover:border-[#94A3B8]'
+                  className={`flex min-w-0 flex-col gap-1 rounded-[2px] bg-[#121417]/95 px-3.5 py-2.5 text-left transition cursor-pointer ${
+                    active ? 'border' : 'border hover:border-[#94A3B8]'
                   }`}
                 >
                   <div className="flex items-center justify-between font-mono text-[11px]">

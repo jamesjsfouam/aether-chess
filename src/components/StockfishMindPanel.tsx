@@ -1,3 +1,4 @@
+import { publicAsset } from '../config/assets';
 import React, { useState } from 'react';
 import { ChevronDown, ChevronUp, Eye } from 'lucide-react';
 import type { GameState, PieceType } from '../engine/types';
@@ -224,7 +225,7 @@ export const StockfishMindPanel: React.FC<Props> = React.memo(({
                   >
                     {p && (
                       <img
-                        src={`/assets/pieces/${p.color}${p.type.toUpperCase()}.svg`}
+                        src={publicAsset(`/assets/pieces/${p.color}${p.type.toUpperCase()}.svg`)}
                         alt={p.type}
                         className="h-[84%] w-[84%] select-none pointer-events-none"
                       />

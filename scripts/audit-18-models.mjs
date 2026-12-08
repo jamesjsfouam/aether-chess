@@ -1,47 +1,26 @@
-import fs from 'fs';
-import path from 'path';
-import { NodeIO } from '@gltf-transform/core';
-import { dedup, prune, weld } from '@gltf-transform/functions';
+import assert from 'node:assert/strict';
+import { NodeIO, getBounds } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 
-const io = new NodeIO();
-
-const arenaGlbs = [
-  'public/assets/arenas/quantum/ion_drive.glb',
-  'public/assets/arenas/quantum/data_core.glb',
-  'public/assets/arenas/forge/solar_core.glb',
-  'public/assets/arenas/forge/forge_vessel.glb',
-];
-
-for (const rel of arenaGlbs) {
-  if (!fs.existsSync(rel)) {
-    throw new Error(`Missing arena GLB: ${rel}`);
-  }
-  const doc = await io.read(rel);
-  await doc.transform(dedup(), prune(), weld());
-  await io.write(rel, doc);
-  const bytes = fs.statSync(rel).size;
-  console.log(`ARENA_GLB_OPTIMIZED: ${rel} (${bytes} bytes)`);
-}
-
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 const factions = ['future', 'medieval', 'alien'];
-const pieces = ['pawn', 'knight', 'bishop', 'rook', 'queen', 'king'];
-let verifiedPieces = 0;
+const roles = ['pawn', 'knight', 'bishop', 'rook', 'queen', 'king'];
+let grounded = 0;
 
-for (const f of factions) {
-  for (const p of pieces) {
-    const rel = path.join('public', 'assets', 'models', `${f}_${p}.glb`);
-    const buf = fs.readFileSync(rel);
-    const magic = buf.subarray(0, 4).toString('ascii');
-    if (magic !== 'glTF' || buf.length < 1000) {
-      throw new Error(`Corrupt piece GLB: ${rel}`);
-    }
-    const doc = await io.read(rel);
-    const meshes = doc.getRoot().listMeshes();
-    if (meshes.length === 0) {
-      throw new Error(`Empty mesh count in ${rel}`);
-    }
-    verifiedPieces++;
+for (const faction of factions) {
+  for (const role of roles) {
+    const file = `public/assets/models/${faction}_${role}.glb`;
+    const root = (await io.read(file)).getRoot();
+    const scene = root.getDefaultScene() ?? root.listScenes()[0];
+    assert(scene && root.listMeshes().length, `${file}: no scene geometry`);
+    const { min, max } = getBounds(scene);
+    assert(min.every(Number.isFinite) && max.every(Number.isFinite), `${file}: non-finite bounding box`);
+    assert(max[1] - min[1] > 0.05, `${file}: empty geometry`);
+    console.log(`${faction}/${role} · suelo y=${min[1].toFixed(5)} · altura=${(max[1] - min[1]).toFixed(3)}`);
+    if (Math.abs(min[1]) <= 0.015) grounded++;
   }
 }
 
-console.log(`VERIFIED_18_PIECE_MODELS: ${verifiedPieces}/18`);
+console.log(`VERIFIED_18_PIECE_MODELS: ${factions.length * roles.length}/18`);
+console.log(`GROUNDED_SOURCE_MODELS: ${grounded}/18`);
+assert.equal(grounded, 18, 'The source meshes need ground-aligned pivots');

@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "electron:dev": "vite --port 5173 & electron .",
-    "electron:build": "tsc -b && vite build && electron-builder --win --x64",
+    "electron:build": "node scripts/build-electron.mjs",
     "lint": "oxlint",
     "optimize:svg": "svgo -rf public/assets/pieces",
     "test:balance": "node scripts/test-balance.mjs",
@@ -64,6 +64,7 @@
       "buildResources": "build"
     },
     "files": [
+      "package.json",
       "dist/**/*",
       "electron/**/*"
     ],
@@ -71,7 +72,22 @@
       "target": [
         "nsis",
         "dir"
-      ]
-    }
+      ],
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "artifactName": "${productName} Setup ${version}.${ext}"
+    },
+    "asarUnpack": [
+      "dist/assets/**/*",
+      "dist/stockfish/**/*"
+    ],
+    "publish": null
+  },
+  "description": "Ajedrez táctico de tres facciones",
+  "author": "Aether Chess",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jamesjsfouam/aether-chess.git"
   }
 }

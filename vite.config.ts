@@ -1,10 +1,19 @@
+import { existsSync, readdirSync } from 'node:fs';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
 
-// https://vite.dev/config/
+function filesAt(path: string) {
+  const url = new URL(path, import.meta.url);
+  return existsSync(url) ? readdirSync(url) : [];
+}
+
 export default defineConfig({
   base: './',
+  define: {
+    __AETHER_STUDIO_HDRI__: JSON.stringify(process.env.AETHER_ASSETS === 'full' ? filesAt('./public/assets/hdri').filter((file) => file.endsWith('.exr')) : []),
+    __AETHER_BOARD_TEXTURES__: JSON.stringify(process.env.AETHER_ASSETS === 'full' ? filesAt('./public/assets/textures/board') : []),
+  },
   plugins: [react(), tailwindcss()],
   build: {
     chunkSizeWarningLimit: 1200,

@@ -1,14 +1,15 @@
+import { publicAsset, studioLight } from '../../config/assets';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { disposeObjectResources } from './disposeResources';
 import type { ArenaEnvironmentId } from '../../engine/types';
 
 export const ARENA_HDRI_MAP: Record<ArenaEnvironmentId, string> = {
-  orbital: '/assets/hdri/ferndale_studio_04_4k.exr',
-  obsidian: '/assets/hdri/monkstown_castle_4k.exr',
-  hive: '/assets/hdri/pav_studio_03_4k.exr',
-  quantum: '/assets/hdri/photo_studio_loft_hall_4k.exr',
-  forge: '/assets/hdri/ferndale_studio_12_4k.exr',
+  orbital: studioLight('ferndale_studio_04_4k.exr', 'studio_small_08_1k.hdr'),
+  obsidian: studioLight('monkstown_castle_4k.exr', 'dikhololo_night_1k.hdr'),
+  hive: studioLight('pav_studio_03_4k.exr', 'moonless_golf_1k.hdr'),
+  quantum: studioLight('photo_studio_loft_hall_4k.exr', 'royal_esplanade_1k.hdr'),
+  forge: studioLight('ferndale_studio_12_4k.exr', 'venice_sunset_1k.hdr'),
 };
 
 const arenaGlbCache = new Map<string, Promise<THREE.Group | null>>();
@@ -117,7 +118,7 @@ export function buildArenaEnvironment(
     lights.rimLight.intensity = 1.25;
 
     // Floating titanium & dark glass platform beneath the board
-    const stoneTex = arenaTexLoader.load('/assets/textures/stone_diffuse.jpg');
+    const stoneTex = arenaTexLoader.load(publicAsset('/assets/textures/stone_diffuse.jpg'));
     stoneTex.wrapS = THREE.RepeatWrapping;
     stoneTex.wrapT = THREE.RepeatWrapping;
     stoneTex.repeat.set(3, 3);
@@ -138,7 +139,7 @@ export function buildArenaEnvironment(
     group.add(dais);
 
     // Modular SciFi MegaKit perimeter pylons (clean architectural columns, zero floating skulls)
-    attachArenaProp(group, '/assets/models/arenas/horizonte/Column_Hollow.gltf', 3.4, [
+    attachArenaProp(group, publicAsset('/assets/arenas/orbital/orbital_beacon.glb'), 3.4, [
       { x: -5.8, y: -0.2, z: -5.4, rotY: Math.PI / 4 },
       { x: 5.8, y: -0.2, z: -5.4, rotY: -Math.PI / 4 },
     ]);
@@ -191,7 +192,7 @@ export function buildArenaEnvironment(
     rings.push(ring2);
 
     // Modular SciFi MegaKit perimeter columns
-    attachArenaProp(group, '/assets/models/arenas/horizonte/Column_Astra.gltf', 4.6, [
+    attachArenaProp(group, publicAsset('/assets/arenas/quantum/data_core.glb'), 4.6, [
       { x: -7.2, y: -0.25, z: -7.2, rotY: Math.PI / 4 },
       { x: 7.2, y: -0.25, z: -7.2, rotY: -Math.PI / 4 },
       { x: -7.2, y: -0.25, z: 7.2, rotY: (3 * Math.PI) / 4 },
@@ -234,7 +235,7 @@ export function buildArenaEnvironment(
     lights.rimLight.intensity = 1.5;
 
     // Wet basalt stone dais with downloaded lava-vein PBR texture
-    const lavaTex = arenaTexLoader.load('/assets/textures/obsidian_lava.jpg');
+    const lavaTex = arenaTexLoader.load(publicAsset('/assets/textures/obsidian_lava.jpg'));
     lavaTex.wrapS = THREE.RepeatWrapping;
     lavaTex.wrapT = THREE.RepeatWrapping;
     lavaTex.repeat.set(2, 2);
@@ -253,7 +254,7 @@ export function buildArenaEnvironment(
     group.add(stoneFloor);
 
     // Medieval Village MegaKit perimeter stone corners & balconies
-    attachArenaProp(group, '/assets/models/arenas/valdris/Corner_ExteriorWide_Brick.gltf', 4.4, [
+    attachArenaProp(group, publicAsset('/assets/arenas/sanctuary/obsidian_pedestal.glb'), 4.4, [
       { x: -7.4, y: -0.2, z: -7.4, rotY: 0 },
       { x: 7.4, y: -0.2, z: -7.4, rotY: -Math.PI / 2 },
       { x: -7.4, y: -0.2, z: 7.4, rotY: Math.PI / 2 },
@@ -261,7 +262,7 @@ export function buildArenaEnvironment(
     ]);
 
     // Imported real gothic lanterns at the outer corners
-    attachArenaProp(group, '/assets/arenas/sanctuary/sanctuary_lantern.glb', 1.5, [
+    attachArenaProp(group, publicAsset('/assets/arenas/sanctuary/sanctuary_lantern.glb'), 1.5, [
       { x: -5.8, y: -0.2, z: -5.8, rotY: Math.PI / 4 },
       { x: 5.8, y: -0.2, z: -5.8, rotY: -Math.PI / 4 },
     ]);
@@ -369,7 +370,7 @@ export function buildArenaEnvironment(
     group.add(hivePad);
 
     // Imported real amber/crystal bio-structures around the hive
-    attachArenaProp(group, '/assets/arenas/hive/amber_crystal.glb', 1.45, [
+    attachArenaProp(group, publicAsset('/assets/arenas/hive/amber_crystal.glb'), 1.45, [
       { x: -5.7, y: -0.2, z: -4.8, rotY: 0.4 },
       { x: 5.7, y: -0.2, z: -4.8, rotY: -0.4 },
     ]);
@@ -437,7 +438,7 @@ export function buildArenaEnvironment(
     lights.rimLight.color.set('#818cf8');
     lights.rimLight.intensity = 1.65;
 
-    const normalTex = arenaTexLoader.load('/assets/textures/surface_normal.jpg');
+    const normalTex = arenaTexLoader.load(publicAsset('/assets/textures/surface_normal.jpg'));
     normalTex.wrapS = THREE.RepeatWrapping;
     normalTex.wrapT = THREE.RepeatWrapping;
     normalTex.repeat.set(2, 2);
@@ -458,11 +459,11 @@ export function buildArenaEnvironment(
     dataPad.receiveShadow = true;
     group.add(dataPad);
 
-    attachArenaProp(group, '/assets/arenas/quantum/ion_drive.glb', 1.45, [
+    attachArenaProp(group, publicAsset('/assets/arenas/quantum/ion_drive.glb'), 1.45, [
       { x: -5.8, y: -0.2, z: -5.0, rotY: Math.PI / 5 },
       { x: 5.8, y: -0.2, z: -5.0, rotY: -Math.PI / 5 },
     ]);
-    attachArenaProp(group, '/assets/arenas/quantum/data_core.glb', 1.05, [
+    attachArenaProp(group, publicAsset('/assets/arenas/quantum/data_core.glb'), 1.05, [
       { x: -6.0, y: -0.2, z: 4.6, rotY: Math.PI / 3 },
       { x: 6.0, y: -0.2, z: 4.6, rotY: -Math.PI / 3 },
     ]);
@@ -539,7 +540,7 @@ export function buildArenaEnvironment(
     lights.rimLight.color.set('#f59e0b');
     lights.rimLight.intensity = 1.75;
 
-    const bumpTex = arenaTexLoader.load('/assets/textures/frame_bump.jpg');
+    const bumpTex = arenaTexLoader.load(publicAsset('/assets/textures/frame_bump.jpg'));
     bumpTex.wrapS = THREE.RepeatWrapping;
     bumpTex.wrapT = THREE.RepeatWrapping;
     bumpTex.repeat.set(3, 3);
@@ -560,11 +561,11 @@ export function buildArenaEnvironment(
     anvilPad.receiveShadow = true;
     group.add(anvilPad);
 
-    attachArenaProp(group, '/assets/arenas/forge/solar_core.glb', 1.35, [
+    attachArenaProp(group, publicAsset('/assets/arenas/forge/solar_core.glb'), 1.35, [
       { x: -5.6, y: -0.18, z: -5.2, rotY: Math.PI / 4 },
       { x: 5.6, y: -0.18, z: -5.2, rotY: -Math.PI / 4 },
     ]);
-    attachArenaProp(group, '/assets/arenas/forge/forge_vessel.glb', 1.25, [
+    attachArenaProp(group, publicAsset('/assets/arenas/forge/forge_vessel.glb'), 1.25, [
       { x: -5.9, y: -0.18, z: 4.8, rotY: 0.5 },
       { x: 5.9, y: -0.18, z: 4.8, rotY: -0.5 },
     ]);

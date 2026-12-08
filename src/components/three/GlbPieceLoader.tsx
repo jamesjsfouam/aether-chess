@@ -1,3 +1,4 @@
+import { publicAsset } from '../../config/assets';
 import React, { Component, Suspense, useMemo } from 'react';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
@@ -28,7 +29,7 @@ const PIECE_NAME_MAP: Record<PieceType, string> = {
  */
 export function getExpectedGlbPath(faction: FactionId, pieceType: PieceType): string {
   const f = faction === 'classic' ? 'classic' : faction;
-  return `/assets/models/${PIECE_NAME_MAP[pieceType]}_${f}.glb`;
+  return publicAsset(`/assets/models/${PIECE_NAME_MAP[pieceType]}_${f}.glb`);
 }
 
 export function createPhysicalFactionMaterial(

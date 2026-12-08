@@ -19,11 +19,10 @@ import { FactionSelector } from './components/FactionSelector';
 import { MatchLoadingScreen } from './components/MatchLoadingScreen';
 import { HowToPlayModal } from './components/HowToPlayModal';
 import { PromotionModal } from './components/PromotionModal';
-import { RelicDraftModal } from './components/RelicDraftModal';
 import { SettingsModal } from './components/SettingsModal';
 import { AscensionTowerView } from './components/AscensionTowerView';
 import { mapDifficultyIdToTier, toV6Faction } from './config/balanceConfig';
-import { createDefaultSurvivingRoster, getPerkEffectiveValue, type TowerRunState } from './game/perksEngine';
+import { createDefaultSurvivingRoster, extractSurvivingRosterFromBoard, getPerkEffectiveValue, type TowerRunState } from './game/perksEngine';
 import { evaluatePosition, findBestAIMove } from './game/aiEngine';
 import { VSScreen } from './components/VSScreen';
 import { CheckmateOverlay } from './components/fx/CheckmateOverlay';
@@ -91,7 +90,6 @@ import type {
   LegalMove,
   OpponentMode,
   PieceType,
-  RelicId,
   TimeControlId,
 } from './engine/types';
 
@@ -109,7 +107,6 @@ export function App() {
     inCheck: boolean;
   }>({ ability: false, majorCapture: false, inCheck: false });
   const [inTowerMap, setInTowerMap] = useState(false);
-  const [showRelicDraft, setShowRelicDraft] = useState(false);
   const [campaignRun, setCampaignRun] = useState<CampaignRunState | null>(() =>
     loadCampaignRun()
   );
@@ -427,6 +424,7 @@ export function App() {
     const nextRun: CampaignRunState = {
       ...campaignRun,
       clearedFloors: cleared,
+      survivingRoster: extractSurvivingRosterFromBoard(gameState.board),
       masteryPoints: (campaignRun.masteryPoints ?? 100 * campaignRun.clearedFloors.length) +
         (won && !campaignRun.clearedFloors.includes(campaignRun.currentFloor)
           ? 100 + getPerkEffectiveValue('catalizador_de_ascension', campaignRun.activePerks?.catalizador_de_ascension ?? 0)
@@ -445,6 +443,7 @@ export function App() {
     opponentMode,
     campaignRun,
     gameState.winner,
+    gameState.board,
     gameState.stats.brilliantMoves,
     gameState.stats.captures,
     gameState.stats.abilitiesUsed,
@@ -1031,6 +1030,8 @@ export function App() {
       const freshRun: CampaignRunState = {
         currentFloor: 1,
         clearedFloors: [],
+        seed: `AC-${crypto.getRandomValues(new Uint32Array(1))[0] % 100000}`,
+        survivingRoster: createDefaultSurvivingRoster(),
         deck: newDeck,
         maxBudget: 15,
         relics: [],
@@ -1580,6 +1581,8 @@ export function App() {
           initialGameMode={gameMode}
           initialBossLevel={bossLevel}
           initialAiFaction={aiFaction}
+          selectedArena={arenaEnv}
+          onChangeArena={setArenaEnv}
           savedCampaignRun={campaignRun}
           autoArena={settings.autoArena}
           onToggleAutoArena={() => setSettings((previous) => ({ ...previous, autoArena: !previous.autoArena }))}
@@ -1644,33 +1647,34 @@ export function App() {
 
   if (inTowerMap && campaignRun) {
     const towerRunState: TowerRunState = {
-      seed: 'AC-904',
+      seed: campaignRun.seed ?? 'AC-904',
+      draftReroll: campaignRun.draftReroll ?? 0,
       currentFloor: Math.min(8, Math.max(1, campaignRun.currentFloor)) as TowerRunState['currentFloor'],
       clearedFloors: campaignRun.clearedFloors,
       faction: toV6Faction(primaryFaction),
       activePerks: campaignRun.activePerks ?? {},
-      survivingRoster: createDefaultSurvivingRoster(),
+      survivingRoster: campaignRun.survivingRoster ?? createDefaultSurvivingRoster(),
       rerollsRemaining: campaignRun.perkRerollsRemaining ?? 0,
       masteryPoints: campaignRun.masteryPoints ?? 100 * campaignRun.clearedFloors.length,
     };
     return (
       <AscensionTowerView
         run={towerRunState}
-        initialShowPerkDraft={
-          typeof window !== 'undefined' &&
-          new URLSearchParams(window.location.search).get('qaPerks') === '1'
-        }
+        initialShowPerkDraft={campaignRun.pendingRelicDraft}
         onSelectPerk={(run) => {
-          const nextRun = {
+          const nextRun: CampaignRunState = {
             ...campaignRun,
             activePerks: run.activePerks,
             perkRerollsRemaining: run.rerollsRemaining,
+            currentFloor: Math.min(TOWER_FLOOR_COUNT, campaignRun.currentFloor + 1) as TowerFloor,
+            pendingRelicDraft: false,
+            draftReroll: 0,
           };
           saveCampaignRun(nextRun);
           setCampaignRun(nextRun);
         }}
         onRerollPerks={(run) => {
-          const nextRun = { ...campaignRun, perkRerollsRemaining: run.rerollsRemaining };
+          const nextRun = { ...campaignRun, perkRerollsRemaining: run.rerollsRemaining, draftReroll: run.draftReroll };
           saveCampaignRun(nextRun);
           setCampaignRun(nextRun);
         }}
@@ -1986,8 +1990,7 @@ export function App() {
       {isGameOver &&
         gamePhase === 'post_game' &&
         !isReplayingHighlights &&
-        checkmateModalReady &&
-        !showRelicDraft && (
+        checkmateModalReady && (
         <CheckmateOverlay
           status={gameState.status}
           winner={gameState.winner}
@@ -2050,7 +2053,7 @@ export function App() {
                   relicsCount: campaignRun.relics.length,
                   totalBrilliants: campaignRun.stats.brilliantMoves,
                   totalKills: campaignRun.stats.totalKills,
-                  onContinueCampaign: () => setShowRelicDraft(true),
+                  onContinueCampaign: () => setInTowerMap(true),
                   onNewCampaignRun: () => {
                     clearCampaignRun();
                     setCampaignRun(null);
@@ -2100,40 +2103,7 @@ export function App() {
         }}
       />
 
-      {showRelicDraft && campaignRun && (
-        <RelicDraftModal
-          clearedFloor={campaignRun.currentFloor}
-          ownedRelics={campaignRun.relics}
-          currentDeck={campaignRun.deck}
-          overpoweredSlots={campaignRun.overpoweredSlots}
-          maxEnergyBudget={campaignRun.maxBudget}
-          onConfirmRelic={(relicId: RelicId, upgradedSlot?: PieceType, updatedDeck?: DeckConfig) => {
-            const nextRelics: RelicId[] = campaignRun.relics.includes(relicId)
-              ? campaignRun.relics
-              : [...campaignRun.relics, relicId];
-            const nextOp = upgradedSlot
-              ? { ...campaignRun.overpoweredSlots, [upgradedSlot]: true }
-              : campaignRun.overpoweredSlots;
-            const nextBudget = campaignRun.maxBudget + (relicId === 'energy_reserve' ? 3 : 0)
-              + (campaignRun.selectedNodeKind === 'elite' ? 1 : 0);
-            const nextFloor = Math.min(TOWER_FLOOR_COUNT, campaignRun.currentFloor + 1) as TowerFloor;
-            const nextRun: CampaignRunState = {
-              ...campaignRun,
-              currentFloor: nextFloor,
-              relics: nextRelics,
-              overpoweredSlots: nextOp,
-              maxBudget: nextBudget,
-              deck: updatedDeck ?? campaignRun.deck,
-              pendingRelicDraft: false,
-              selectedNodeKind: 'standard',
-            };
-            saveCampaignRun(nextRun);
-            setCampaignRun(nextRun);
-            setShowRelicDraft(false);
-            setInTowerMap(true);
-          }}
-        />
-      )}
+
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { publicAsset } from '../../config/assets';
 import React, { useMemo } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { Environment } from '@react-three/drei';
@@ -39,7 +40,7 @@ const ArenaBoardScene: React.FC<{
       <directionalLight position={[-2.5, 3.2, -5.5]} intensity={1.2} color="#38bdf8" />
       <ambientLight intensity={0.28} />
 
-      <Environment files="/assets/hdri/studio_small_08_1k.hdr" environmentIntensity={0.85} />
+      <Environment files={publicAsset('/assets/hdri/studio_small_08_1k.hdr')} environmentIntensity={0.85} />
 
       {/* Master Obsidian & Anodized Metal Chessboard */}
       <group position={[0, 0, 0]}>

@@ -1,3 +1,4 @@
+import { publicAsset, STUDIO_ENVIRONMENT } from '../config/assets';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -279,7 +280,7 @@ export const ChessBoard3D = memo(function ChessBoard3D({
 
     // Beveled Studio Frame with PBR bump texture
     const texLoader = new THREE.TextureLoader();
-    const frameBump = texLoader.load('/assets/textures/frame_bump.jpg');
+    const frameBump = texLoader.load(publicAsset('/assets/textures/frame_bump.jpg'));
     frameBump.wrapS = THREE.RepeatWrapping;
     frameBump.wrapT = THREE.RepeatWrapping;
     frameBump.repeat.set(3, 3);
@@ -300,7 +301,7 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     frameMeshRef.current = frameMesh;
 
     // 64 Squares with high-contrast satin stone (#cbd5e1) vs deep slate (#1e293b)
-    const sqNormal = texLoader.load('/assets/textures/surface_normal.jpg');
+    const sqNormal = texLoader.load(publicAsset('/assets/textures/surface_normal.jpg'));
     sqNormal.wrapS = THREE.RepeatWrapping;
     sqNormal.wrapT = THREE.RepeatWrapping;
     const sqGeo = new THREE.BoxGeometry(1, 0.08, 1);
@@ -504,7 +505,7 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     if (envCtxRef.current?.envId !== arenaEnv) {
       envCtxRef.current = buildArenaEnvironment(scene, arenaEnv, lights, envCtxRef.current);
     }
-    const hdrPath = ARENA_HDRI_MAP[arenaEnv] ?? '/assets/hdri/photo_studio_loft_hall_4k.exr';
+    const hdrPath = ARENA_HDRI_MAP[arenaEnv] ?? STUDIO_ENVIRONMENT;
     scene.environmentIntensity = arenaEnv === 'quantum' ? 0.45 : 0.78;
     const cachedHdr = hdriCacheRef.current.get(hdrPath);
     if (cachedHdr) {

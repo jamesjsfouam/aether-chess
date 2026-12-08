@@ -1,3 +1,4 @@
+import { publicAsset } from '../../config/assets';
 import React, { Component, Suspense, useEffect, useMemo, useState } from 'react';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
@@ -27,7 +28,7 @@ const ROLE_TARGET_HEIGHT: Record<PieceType, number> = {
 };
 
 export function getModelGlbUrl(faction: FactionId, pieceType: PieceType): string {
-  return `/assets/models/${faction}_${PIECE_NAME_MAP[pieceType]}.glb`;
+  return publicAsset(`/assets/models/${faction}_${PIECE_NAME_MAP[pieceType]}.glb`);
 }
 
 const availabilityCache = new Map<string, Promise<boolean>>();
@@ -61,7 +62,7 @@ export function createDualPbrMaterial(
   if (color === 'w') {
     if (faction === 'classic') {
       return new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color('#e5ebf2'),
+        color: new THREE.Color('#F4F1EA'),
         metalness: 0.22,
         roughness: 0.34,
         clearcoat: 0.45,
@@ -76,7 +77,7 @@ export function createDualPbrMaterial(
     }
     if (faction === 'medieval') {
       return new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color('#ebe4d8'),
+        color: new THREE.Color('#F4F1EA'),
         metalness: 0.28,
         roughness: 0.34,
         clearcoat: 0.45,
@@ -91,7 +92,7 @@ export function createDualPbrMaterial(
     }
     if (faction === 'alien') {
       return new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color('#dff0ea'),
+        color: new THREE.Color('#F4F1EA'),
         metalness: 0.28,
         roughness: 0.32,
         clearcoat: 0.55,
@@ -107,7 +108,7 @@ export function createDualPbrMaterial(
       });
     }
     return new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color('#e2e8f0'),
+      color: new THREE.Color('#F4F1EA'),
       metalness: 0.28,
       roughness: 0.34,
       clearcoat: 0.45,
@@ -125,7 +126,7 @@ export function createDualPbrMaterial(
   // Black Army: Deep Obsidian-Carbon Steel (#0b1120) with subtle faction emissive edge
   if (faction === 'classic') {
     return new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color('#0b1120'),
+      color: new THREE.Color('#121417'),
       metalness: 0.65,
       roughness: 0.22,
       clearcoat: 0.85,
@@ -140,7 +141,7 @@ export function createDualPbrMaterial(
   }
   if (faction === 'medieval') {
     return new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color('#0b1120'),
+      color: new THREE.Color('#121417'),
       metalness: 0.65,
       roughness: 0.22,
       clearcoat: 0.85,
@@ -155,7 +156,7 @@ export function createDualPbrMaterial(
   }
   if (faction === 'alien') {
     return new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color('#0b1120'),
+      color: new THREE.Color('#121417'),
       metalness: 0.65,
       roughness: 0.2,
       clearcoat: 1.0,
@@ -171,7 +172,7 @@ export function createDualPbrMaterial(
     });
   }
   return new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color('#0b1120'),
+    color: new THREE.Color('#121417'),
     metalness: 0.65,
     roughness: 0.22,
     clearcoat: 0.85,
@@ -233,7 +234,7 @@ export function normalizeGlbScene(
         if (isEmissiveDetail && existing) {
           const detail = existing.clone();
           detail.toneMapped = true;
-          detail.emissiveIntensity = Math.min(1.25, Math.max(existing.emissiveIntensity, 0.9));
+          detail.emissiveIntensity = Math.min(0.76, Math.max(existing.emissiveIntensity, 0.30));
           m.material = detail;
         } else {
           m.material = isGoldTrim ? existing.clone() : bodyMat;

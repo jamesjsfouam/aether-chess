@@ -1,3 +1,4 @@
+import { publicAsset } from '../config/assets';
 import { Howl, Howler } from 'howler';
 import type { AbilityId, ArenaEnvironmentId, FactionId, PieceType } from '../engine/types';
 
@@ -17,19 +18,19 @@ type SfxKey =
   | 'ui_glass';
 
 const SFX_PATHS: Record<SfxKey, string> = {
-  move: '/assets/sfx/Move.mp3',
-  capture: '/assets/sfx/Capture.mp3',
-  check: '/assets/sfx/Check.mp3',
-  victory: '/assets/sfx/Victory.mp3',
-  defeat: '/assets/sfx/Defeat.mp3',
-  low_time: '/assets/sfx/LowTime.mp3',
-  brilliant: '/assets/sfx/Brilliant.mp3',
-  laser: '/assets/sfx/laser.mp3',
-  laser_lock: '/assets/sfx/laser_lock.mp3',
-  shield: '/assets/sfx/shield.mp3',
-  alien: '/assets/sfx/alien.mp3',
-  warp: '/assets/sfx/warp.mp3',
-  ui_glass: '/assets/sfx/ui_glass.mp3',
+  move: publicAsset('/assets/sfx/Move.mp3'),
+  capture: publicAsset('/assets/sfx/Capture.mp3'),
+  check: publicAsset('/assets/sfx/Check.mp3'),
+  victory: publicAsset('/assets/sfx/Victory.mp3'),
+  defeat: publicAsset('/assets/sfx/Defeat.mp3'),
+  low_time: publicAsset('/assets/sfx/LowTime.mp3'),
+  brilliant: publicAsset('/assets/sfx/Brilliant.mp3'),
+  laser: publicAsset('/assets/sfx/laser.mp3'),
+  laser_lock: publicAsset('/assets/sfx/laser_lock.mp3'),
+  shield: publicAsset('/assets/sfx/shield.mp3'),
+  alien: publicAsset('/assets/sfx/alien.mp3'),
+  warp: publicAsset('/assets/sfx/warp.mp3'),
+  ui_glass: publicAsset('/assets/sfx/ui_glass.mp3'),
 };
 
 export class AudioEngine {
@@ -99,12 +100,12 @@ export class AudioEngine {
     if (!this.bgm) {
       const src =
         this.bgmTrack === 'arcade'
-          ? '/assets/music/bgm_arcade.mp3'
+          ? publicAsset('/assets/music/bgm_arcade.mp3')
           : this.bgmTrack === 'intense'
-          ? '/assets/music/bgm_combat_intense.mp3'
+          ? publicAsset('/assets/music/bgm_combat_intense.mp3')
           : this.bgmTrack === 'mystic'
-          ? '/assets/music/bgm_ambient_mystic.mp3'
-          : '/assets/music/bgm.mp3';
+          ? publicAsset('/assets/music/bgm_ambient_mystic.mp3')
+          : publicAsset('/assets/music/bgm.mp3');
       this.bgm = new Howl({
         src: [src],
         loop: true,

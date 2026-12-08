@@ -1,4 +1,5 @@
-import React, { Suspense, useCallback, useMemo, useRef, useState } from 'react';
+import { STUDIO_ENVIRONMENT, STUDIO_STONE } from '../config/assets';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber';
 import { Environment } from '@react-three/drei';
 import {
@@ -82,7 +83,7 @@ function ScopeIcon18({ scope }: { scope: PerkScope }) {
 function BasaltTexturedMaterial({ isCurrent }: { isCurrent: boolean }) {
   const diffMap = useLoader(
     THREE.TextureLoader,
-    '/assets/textures/board/slate_floor_diff_4k.jpg'
+    STUDIO_STONE
   );
   diffMap.wrapS = THREE.RepeatWrapping;
   diffMap.wrapT = THREE.RepeatWrapping;
@@ -169,7 +170,7 @@ function TowerMonolithScene({
       <pointLight position={[3, 1, 4]} intensity={1.1} color="#C8963E" />
 
       <Suspense fallback={null}>
-        <Environment files="/assets/hdri/photo_studio_loft_hall_4k.exr" />
+        <Environment files={STUDIO_ENVIRONMENT} />
       </Suspense>
 
       <group ref={groupRef} position={[0, -2.4, 0]}>
@@ -249,7 +250,7 @@ export const AscensionTowerView: React.FC<AscensionTowerViewProps> = ({
 }) => {
   const [selectedFloorNum, setSelectedFloorNum] = useState<number>(run.currentFloor);
   const [showPerkDraft, setShowPerkDraft] = useState<boolean>(initialShowPerkDraft);
-  const [rerollTick, setRerollTick] = useState<number>(0);
+  useEffect(() => setSelectedFloorNum(run.currentFloor), [run.currentFloor]);
   const [projectedNodes, setProjectedNodes] = useState<ProjectedNode[]>([]);
 
   const handleProjectedUpdate = useCallback((nodes: ProjectedNode[]) => {
@@ -268,9 +269,15 @@ export const AscensionTowerView: React.FC<AscensionTowerViewProps> = ({
   );
 
   const rolledChoices: RolledPerkChoice[] = useMemo(() => {
-    void rerollTick;
-    return rollPerkChoices(run);
-  }, [run, rerollTick]);
+    let seed = 2166136261;
+    for (const char of `${run.seed}/${run.currentFloor}/${run.draftReroll ?? 0}`) {
+      seed = Math.imul(seed ^ char.charCodeAt(0), 16777619);
+    }
+    return rollPerkChoices(run, () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 2 ** 32;
+    });
+  }, [run]);
 
   const handlePickPerk = (choice: RolledPerkChoice) => {
     const nextRun = applyPerkSelection(run, choice.perk.id);
@@ -282,8 +289,7 @@ export const AscensionTowerView: React.FC<AscensionTowerViewProps> = ({
     if ((run.activePerks.forja_de_reliquias ?? 0) <= 0 || run.rerollsRemaining <= 0) {
       return;
     }
-    onRerollPerks?.({ ...run, rerollsRemaining: run.rerollsRemaining - 1 });
-    setRerollTick((t) => t + 1);
+    onRerollPerks?.({ ...run, rerollsRemaining: run.rerollsRemaining - 1, draftReroll: (run.draftReroll ?? 0) + 1 });
   };
 
   const streakCount = run.clearedFloors.length;

@@ -1,3 +1,4 @@
+import { STUDIO_ENVIRONMENT } from '../config/assets';
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import * as THREE from 'three';
@@ -28,7 +29,7 @@ export const MatchLoadingScreen: React.FC<Props> = ({
   arenaEnv,
   onReady,
 }) => {
-  const [progress, setProgress] = useState(8);
+  const [progress, setProgress] = useState(0);
   const [phaseLabel, setPhaseLabel] = useState('Cargando modelos PBR 3D...');
   const onReadyRef = useRef(onReady);
   onReadyRef.current = onReady;
@@ -50,7 +51,7 @@ export const MatchLoadingScreen: React.FC<Props> = ({
       }, 220);
     };
 
-    const safetyTimer = window.setTimeout(finish, 2600);
+    const safetyTimer = window.setTimeout(finish, 6500);
 
     (async () => {
       try {
@@ -69,7 +70,7 @@ export const MatchLoadingScreen: React.FC<Props> = ({
         setPhaseLabel('Cargando mapa HDRI y compilando shaders...');
         updateProgress(82);
 
-        const hdrUrl = ARENA_HDRI_MAP[arenaEnv] ?? '/assets/hdri/photo_studio_loft_hall_4k.exr';
+        const hdrUrl = ARENA_HDRI_MAP[arenaEnv] ?? STUDIO_ENVIRONMENT;
         await fetch(hdrUrl).catch(() => null);
         if (!active) return;
         updateProgress(92);
@@ -153,19 +154,18 @@ export const MatchLoadingScreen: React.FC<Props> = ({
           </div>
         </div>
 
-        <div className="mt-5 h-2 w-full overflow-hidden rounded-full bg-slate-900/90">
+        <div className="mt-5 h-[2px] w-full overflow-hidden rounded-[2px] bg-slate-900/90">
           <div
-            className="h-full rounded-full transition-all duration-150"
+            className="h-full transition-all duration-150"
             style={{
               width: `${progress}%`,
-              background: `linear-gradient(90deg, ${accent}, #a3d160)`,
+              background: accent,
             }}
           />
         </div>
 
         <div className="mt-3 flex items-center justify-between text-[11px] font-medium text-slate-400">
           <span>{phaseLabel}</span>
-          <span className="font-mono tabular-nums text-slate-500">60 FPS READY</span>
         </div>
       </div>
     </motion.div>

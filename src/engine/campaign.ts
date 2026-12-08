@@ -1,3 +1,4 @@
+import type { SurvivingRoster } from '../game/perksEngine';
 import type { ArenaEnvironmentId, DeckConfig, DifficultyId, FactionId, PieceType, RelicId } from './types';
 
 export const TOWER_FLOOR_COUNT = 10;
@@ -109,6 +110,9 @@ export const RELICS: Record<RelicId, RelicDefinition> = {
 
 export interface CampaignRunState {
   currentFloor: TowerFloor;
+  seed?: string;
+  survivingRoster?: SurvivingRoster;
+  draftReroll?: number;
   clearedFloors: number[];
   deck: DeckConfig;
   maxBudget: number;

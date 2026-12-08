@@ -1,3 +1,4 @@
+import { publicAsset } from '../../config/assets';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { Color, FactionId, PieceType } from '../../engine/types';
 import { CheckmateCinemaStage3D } from '../3d/CheckmateCinemaStage3D';
@@ -42,8 +43,8 @@ export const CheckmateExecutionPlayer: React.FC<CheckmateExecutionPlayerProps> =
   const effectiveFaction: Exclude<FactionId, 'classic'> =
     faction === 'classic' ? 'future' : faction;
   const pieceName = PIECE_NAME_MAP[pieceType];
-  const keyframeUrl = `/assets/cinematics/keyframes/${effectiveFaction}_${pieceName}_start.png`;
-  const videoUrl = `/assets/cinematics/${effectiveFaction}_${pieceName}.mp4`;
+  const keyframeUrl = publicAsset(`/assets/cinematics/keyframes/${effectiveFaction}_${pieceName}_start.png`);
+  const videoUrl = publicAsset(`/assets/cinematics/${effectiveFaction}_${pieceName}.mp4`);
   const spec = getFinisherSpec(effectiveFaction, pieceType);
 
   const [hasMp4, setHasMp4] = useState<boolean>(() => mp4Cache.get(videoUrl) ?? false);

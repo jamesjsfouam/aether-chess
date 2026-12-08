@@ -1,9 +1,12 @@
+import { STORY_MISSIONS } from '../engine/campaign';
+import { getAbilityBalance } from '../config/balanceConfig';
+import { PieceAnimationController } from './fx/PieceAnimationController';
+import { STUDIO_ENVIRONMENT } from '../config/assets';
 import React, { Suspense, useEffect, useRef, useState } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas, useThree } from '@react-three/fiber';
 import { Environment, OrbitControls } from '@react-three/drei';
-import * as THREE from 'three';
 import { ArrowLeft, Film, Shield, Trophy, Zap } from 'lucide-react';
-import { ABILITIES, FACTIONS, PIECE_LABELS, getAbilityForPiece } from '../engine/factions';
+import { ABILITIES, PIECE_LABELS, getAbilityForPiece } from '../engine/factions';
 import type { FactionId, GameMode, PieceType } from '../engine/types';
 import { DynamicPieceLoader } from './three/DynamicPieceLoader';
 import { ACEmblemIcon } from './icons/CustomIcons';
@@ -42,38 +45,24 @@ const ArmoryPedestalScene: React.FC<{
   pieceColor: 'w' | 'b';
   vfxPulseId: number;
 }> = ({ faction, pieceType, pieceColor, vfxPulseId }) => {
-  const pieceRef = useRef<THREE.Group | null>(null);
-  const ringRef = useRef<THREE.Mesh | null>(null);
-  const pulseStartRef = useRef<number>(0);
+  const scene = useThree((state) => state.scene);
+  const lastPlayed = useRef(vfxPulseId);
   const accent = FACTION_META[faction].color;
 
   useEffect(() => {
-    if (vfxPulseId > 0) {
-      pulseStartRef.current = performance.now();
-    }
-  }, [vfxPulseId]);
-
-  useFrame((state, delta) => {
-    if (pieceRef.current) {
-      pieceRef.current.rotation.y += delta * 0.35;
-    }
-    if (ringRef.current) {
-      const mat = ringRef.current.material as THREE.MeshBasicMaterial;
-      if (pulseStartRef.current > 0) {
-        const elapsed = (performance.now() - pulseStartRef.current) / 900;
-        if (elapsed < 1) {
-          ringRef.current.scale.setScalar(1 + elapsed * 1.9);
-          mat.opacity = 0.85 * (1 - elapsed);
-        } else {
-          pulseStartRef.current = 0;
-          ringRef.current.scale.setScalar(1);
-          mat.opacity = 0.18;
-        }
-      } else {
-        mat.opacity = 0.14 + Math.sin(state.clock.elapsedTime * 2) * 0.04;
-      }
-    }
-  });
+    if (lastPlayed.current === vfxPulseId) return;
+    lastPlayed.current = vfxPulseId;
+    const effects = new PieceAnimationController(scene, () => {});
+    const actions = {
+      future: { p: 'laser_lock', n: 'warp_jump', b: 'laser_fire', r: 'blessing', q: 'singularity_pulse', k: 'call_to_arms' },
+      medieval: { p: 'shield_bounce', n: 'dragon_breath', b: 'blessing', r: 'blessing', q: 'singularity_pulse', k: 'call_to_arms' },
+      alien: { p: 'spore_egg_plant', n: 'warp_jump', b: 'mind_control', r: 'shield_bounce', q: 'singularity_pulse', k: 'call_to_arms' },
+    } as const;
+    const destination = { x: 1.2, z: -0.22 };
+    effects.ability(actions[faction][pieceType], faction, { x: 0, z: 0 }, destination,
+      [{ x: -0.8, z: 0.4 }, destination, { x: 0, z: -0.9 }, { x: 0.7, z: 0.72 }, { x: -1.04, z: -0.55 }]);
+    return () => effects.clear();
+  }, [scene, faction, pieceType, vfxPulseId]);
 
   return (
     <>
@@ -88,20 +77,13 @@ const ArmoryPedestalScene: React.FC<{
           <meshStandardMaterial color="#1A1D23" metalness={0.35} roughness={0.48} />
         </mesh>
 
-        {/* Active VFX pulse ring */}
-        <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
-          <ringGeometry args={[0.92, 1.04, 48]} />
-          <meshBasicMaterial color={accent} transparent opacity={0.18} />
-        </mesh>
-
-        {/* Hero 3D Piece */}
-        <group ref={pieceRef} scale={[1.65, 1.65, 1.65]}>
+        <group scale={1.7}>
           <DynamicPieceLoader faction={faction} pieceType={pieceType} color={pieceColor} />
         </group>
       </group>
 
-      <OrbitControls enablePan={false} minDistance={2.8} maxDistance={6.5} target={[0, -0.15, 0]} />
-      <Environment files="/assets/hdri/photo_studio_loft_hall_4k.exr" environmentIntensity={0.68} />
+      <OrbitControls autoRotate autoRotateSpeed={0.48} enableDamping enablePan={false} minDistance={2.8} maxDistance={6.5} target={[0, -0.15, 0]} />
+      <Suspense fallback={null}><Environment files={STUDIO_ENVIRONMENT} environmentIntensity={0.72} /></Suspense>
     </>
   );
 };
@@ -122,6 +104,8 @@ export const ArmoryView: React.FC<Props> = ({
   const abilityId = getAbilityForPiece(faction, pieceType, gameMode);
   const ability = abilityId ? ABILITIES[abilityId] : null;
   const fMeta = FACTION_META[faction];
+  const dossier = STORY_MISSIONS.find((entry) => entry.faction === faction && entry.unlockedRole === pieceType)?.unitDossier;
+  const balance = getAbilityBalance(faction, pieceType);
 
   return (
     <main className="relative flex h-dvh w-screen flex-col overflow-hidden bg-[#121417] text-[#F4F1EA]">
@@ -232,7 +216,7 @@ export const ArmoryView: React.FC<Props> = ({
         {/* Center 3D Studio Viewer */}
         <section className="relative flex-1 bg-[#121417]">
           <Canvas
-            dpr={[1, 1.5]}
+            dpr={1}
             camera={{ position: [0, 1.4, 4.2], fov: 40 }}
             gl={{ antialias: true, powerPreference: 'high-performance' }}
             onCreated={({ gl }) => {
@@ -278,17 +262,17 @@ export const ArmoryView: React.FC<Props> = ({
         </section>
 
         {/* Right Technical Dossier Column (320px) */}
-        <aside className="flex h-full w-[320px] shrink-0 flex-col justify-between border-l border-[#2A2F3A] bg-[#121417] p-5">
+        <aside className="flex h-full w-[320px] shrink-0 flex-col justify-between gap-4 overflow-y-auto border-l border-[#2A2F3A] bg-[#121417] p-5">
           <div className="space-y-5">
             <div>
               <div className="font-mono text-[10px] uppercase tracking-widest" style={{ color: fMeta.color }}>
                 ARQUITECTURA / SILUETA · {fMeta.code} · {fMeta.name}
               </div>
               <h2 className="mt-1.5 font-display text-2xl font-bold text-[#F4F1EA]">
-                {PIECE_LABELS[pieceType]}
+                {dossier?.unitName ?? PIECE_LABELS[pieceType]}
               </h2>
               <p className="mt-2 text-xs leading-relaxed text-[#94A3B8]">
-                {FACTIONS[faction].description}
+                {dossier?.history}
               </p>
             </div>
 
@@ -301,7 +285,7 @@ export const ArmoryView: React.FC<Props> = ({
                   </span>
                   {ability && (
                     <span className="font-mono text-[11px] tabular-nums text-[#94A3B8]">
-                      CD {ability.cooldownMax}t
+                      {balance.energyCost} E · CD {ability.cooldownMax}t
                     </span>
                   )}
                 </div>

@@ -1,3 +1,4 @@
+import { publicAsset } from '../../config/assets';
 import React from 'react';
 import type { FactionId, PieceType } from '../../engine/types';
 
@@ -30,8 +31,8 @@ export const Piece3DRenderer: React.FC<Piece3DRendererProps> = ({
   const upper = type.toUpperCase();
   const useClassicSvg = pieceStyle === 'staunton_svg' || faction === 'classic';
   const src = useClassicSvg
-    ? `/assets/pieces/${pieceColor}${upper}.svg`
-    : `/assets/pieces/${faction}/${pieceColor}${upper}.svg`;
+    ? publicAsset(`/assets/pieces/${pieceColor}${upper}.svg`)
+    : publicAsset(`/assets/pieces/${faction}/${pieceColor}${upper}.svg`);
 
   const baseFilter =
     pieceColor === 'b'

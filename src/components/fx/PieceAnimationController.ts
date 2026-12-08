@@ -1,3 +1,4 @@
+import { publicAsset } from '../../config/assets';
 import { soundEngine } from '../../audio/soundEngine';
 import gsap from 'gsap';
 import * as THREE from 'three';
@@ -35,7 +36,7 @@ function getKenneyTexture(name: string): THREE.Texture | null {
   if (typeof window === 'undefined') return null;
   let tex = vfxTexCache.get(name);
   if (!tex) {
-    tex = vfxTexLoader.load(`/assets/textures/vfx/${name}`);
+    tex = vfxTexLoader.load(publicAsset(`/assets/textures/vfx/${name}`));
     vfxTexCache.set(name, tex);
   }
   return tex;
