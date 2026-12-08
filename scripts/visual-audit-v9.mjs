@@ -150,6 +150,15 @@ try {
       (getComputedStyle(image).transform === 'none' || new DOMMatrix(getComputedStyle(image).transform).d > 0)));
   assert(upright, '32 piezas con imagen cargada y orientación vertical');
   await shoot('12-tablero-2d-v1.1.png', 'HUD 2D');
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  await button(/^Armero/).click();
+  await button(/^Ejecuciones$/).click();
+  await button(/Probar Cinemática Jaque Mate 3D/i).click();
+  await page.getByTestId('checkmate-execution-player').waitFor();
+  await page.locator('#aether-board-stage canvas').waitFor();
+  await page.screenshot({ path: `${dir}/11-mate-3d-demostracion.png`, timeout: 45000 });
+  report.shots.push('11-mate-3d-demostracion.png');
+
 } finally {
   writeFileSync(`${dir}/visual-v9.json`, `${JSON.stringify(report, null, 2)}\n`);
   await browser.close();

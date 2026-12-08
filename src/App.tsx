@@ -1953,7 +1953,7 @@ export function App() {
               : primaryFaction
           }
           attackerColor={previewCinematic ? 'w' : gameState.winner ?? 'w'}
-          allowSkip={true}
+          allowSkip={Boolean(previewCinematic)}
           muted={settings.sfxMuted}
             onComplete={handleCheckmateCinematicComplete}
         />
