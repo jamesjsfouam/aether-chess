@@ -42,9 +42,13 @@ try {
   await page.goto(address, { waitUntil: 'domcontentloaded' });
   await verifyBackdrop('studio');
   for (const id of ['orbital', 'obsidian', 'hive', 'quantum', 'forge']) {
-    const response = await page.request.get(new URL(`assets/backdrops/${id}.webp`, address).href);
-    assert(response.ok(), `${id}: HTTP ${response.status()}`);
-    assert.match(response.headers()['content-type'], /^image\/webp/);
+    const resource = new URL(`assets/backdrops/${id}.webp`, address).href;
+    const file = await page.evaluate(async (url) => {
+      const response = await fetch(url);
+      return { ok: response.ok, status: response.status, type: response.headers.get('content-type') };
+    }, resource);
+    assert(file.ok, `${id}: HTTP ${file.status}`);
+    assert.match(file.type, /^image\/webp/);
   }
   await open(/^Campaña/);
   await verifyBackdrop('orbital');

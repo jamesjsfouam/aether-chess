@@ -36,3 +36,4 @@ public/assets/textures/board/
 
 dist-web/
 qa-audit-v9/*.png
+qa-audit-v9/visual-v9*.json
