@@ -95,6 +95,7 @@ export const StoryCampaign: React.FC<Props> = ({ cleared, onBack, onStart }) => 
       <AnimatePresence>
         {introState && (
           <ChapterIntroSequence
+            key={introState.chapterNumber}
             chapterNumber={introState.chapterNumber}
             faction={introState.faction}
             title={introState.title}

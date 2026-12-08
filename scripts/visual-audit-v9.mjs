@@ -103,7 +103,7 @@ try {
   await shoot('04-campana-topografica-v1.1.png', 'Campaña');
   for (const faction of ['VALDRIS', 'XYLAR']) {
     await page.getByRole('button', { name: new RegExp(`^Capítulo [123] · ${faction}$`, 'i') }).click();
-    await page.waitForTimeout(2100);
+    await page.getByTestId('chapter-intro-sequence').waitFor({ state: 'hidden', timeout: 9000 });
     assert.equal(await page.getByRole('button', { name: /^Misión \d/ }).count(), 6);
     await inspect(`Campaña ${faction}`);
   }

@@ -71,7 +71,7 @@ export const MatchLoadingScreen: React.FC<Props> = ({
         updateProgress(82);
 
         const hdrUrl = ARENA_HDRI_MAP[arenaEnv] ?? STUDIO_ENVIRONMENT;
-        await fetch(hdrUrl).catch(() => null);
+        await fetch(hdrUrl).then((response) => response.arrayBuffer()).catch(() => null);
         if (!active) return;
         updateProgress(92);
 
@@ -86,8 +86,12 @@ export const MatchLoadingScreen: React.FC<Props> = ({
           for (const sc of loadedScenes.slice(0, 4)) {
             tempScene.add(sc.clone());
           }
-          glRenderer.compile(tempScene, tempCam);
-          glRenderer.dispose();
+          try {
+            await glRenderer.compileAsync(tempScene, tempCam);
+          } finally {
+            glRenderer.dispose();
+            glRenderer.forceContextLoss();
+          }
         } catch {
           // Headless/context limit fallback
         }

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { motion } from 'framer-motion';
+import { motion, useIsPresent } from 'framer-motion';
 import type { FactionId } from '../../engine/types';
 import { FACTIONS } from '../../engine/factions';
 import { AlienEmblemIcon, FutureEmblemIcon, MedievalEmblemIcon } from '../icons/CustomIcons';
@@ -28,6 +28,7 @@ export const ChapterIntroSequence: React.FC<Props> = ({
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
   const doneRef = useRef(false);
+  const isPresent = useIsPresent();
 
   const finish = () => {
     if (doneRef.current) return;
@@ -36,6 +37,7 @@ export const ChapterIntroSequence: React.FC<Props> = ({
   };
 
   useEffect(() => {
+    doneRef.current = false;
     const timer = window.setTimeout(finish, 1800);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -60,8 +62,8 @@ export const ChapterIntroSequence: React.FC<Props> = ({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.28 }}
-      onClick={finish}
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-[#050811]/92 backdrop-blur-xl cursor-pointer"
+      style={{ pointerEvents: isPresent ? 'auto' : 'none' }}
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-[#121417]/80 backdrop-blur-sm"
     >
       {/* Chromatic Faction Sweep */}
       <motion.div
@@ -137,9 +139,10 @@ export const ChapterIntroSequence: React.FC<Props> = ({
           {motto}
         </motion.p>
 
-        <div className="mt-5 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">
-          Clic o [ESC] para continuar
-        </div>
+        <button type="button" onClick={finish}
+          className="mt-5 min-h-11 rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] px-4 text-xs text-[#F4F1EA]">
+          Omitir introducción
+        </button>
       </div>
     </motion.div>
   );
