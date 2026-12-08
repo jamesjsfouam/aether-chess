@@ -1,195 +1,406 @@
-import fs from 'node:fs/promises';
+import fs from 'node:fs';
+import path from 'node:path';
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Document, NodeIO } from '@gltf-transform/core';
+import {
+  KHRMaterialsClearcoat,
+  KHRMaterialsEmissiveStrength,
+  KHRMaterialsIridescence,
+  KHRONOS_EXTENSIONS,
+} from '@gltf-transform/extensions';
+import { prune } from '@gltf-transform/functions';
 
-const out = new URL('../public/assets/models/', import.meta.url);
-const io = new NodeIO();
+const BASE_DIR = path.resolve('public/assets/models/base');
+const OUT_DIR = path.resolve('public/assets/models');
 
-// Radius/height sections, from the foot to the neck. Each family uses its own construction.
-const profiles = {
-  future: {
-    pawn: [[.27,.02],[.29,.08],[.24,.12],[.22,.18],[.13,.23],[.13,.48],[.18,.55],[.14,.58]],
-    knight: [[.30,.02],[.31,.09],[.26,.13],[.25,.18],[.17,.21],[.17,.30]],
-    bishop: [[.29,.02],[.30,.09],[.23,.13],[.23,.18],[.12,.30],[.11,.58],[.16,.66],[.11,.71]],
-    rook: [[.32,.02],[.33,.11],[.27,.15],[.26,.20],[.23,.60],[.29,.66],[.29,.76],[.26,.80]],
-    queen: [[.32,.02],[.33,.09],[.25,.15],[.24,.22],[.11,.35],[.10,.60],[.18,.72],[.21,.78],[.17,.83]],
-    king: [[.33,.02],[.34,.10],[.25,.17],[.25,.23],[.13,.36],[.12,.64],[.23,.77],[.20,.85],[.12,.90]],
-  },
-  medieval: {
-    pawn: [[.26,.02],[.28,.055],[.28,.11],[.25,.145],[.20,.16],[.18,.21],[.15,.29],[.12,.40],[.12,.49],[.18,.52],[.18,.56],[.11,.59]],
-    knight: [[.31,.02],[.32,.06],[.31,.12],[.25,.16],[.24,.20],[.25,.25],[.20,.30]],
-    bishop: [[.30,.02],[.31,.06],[.30,.12],[.25,.15],[.23,.20],[.17,.27],[.13,.37],[.106,.54],[.12,.61],[.18,.65],[.18,.71],[.12,.73]],
-    rook: [[.32,.02],[.34,.07],[.33,.12],[.29,.16],[.28,.23],[.23,.29],[.21,.56],[.24,.62],[.29,.67],[.29,.80]],
-    queen: [[.31,.02],[.33,.06],[.32,.12],[.26,.15],[.23,.21],[.17,.28],[.12,.44],[.11,.60],[.13,.67],[.21,.70],[.21,.75],[.15,.80],[.19,.85]],
-    king: [[.32,.02],[.34,.07],[.33,.13],[.28,.16],[.24,.22],[.18,.30],[.14,.44],[.14,.58],[.17,.67],[.24,.71],[.23,.78],[.16,.84],[.13,.91]],
-  },
-  alien: {
-    pawn: [[.25,.025],[.28,.06],[.26,.13],[.20,.22],[.15,.35],[.16,.47],[.19,.55],[.12,.60]],
-    knight: [[.29,.021],[.32,.07],[.29,.14],[.23,.20],[.21,.28],[.19,.36]],
-    bishop: [[.28,.02],[.30,.07],[.26,.15],[.18,.24],[.13,.35],[.12,.51],[.14,.63],[.17,.71],[.12,.76]],
-    rook: [[.32,.02],[.34,.07],[.31,.15],[.26,.30],[.23,.47],[.25,.64],[.30,.73],[.25,.81]],
-    queen: [[.31,.02],[.32,.07],[.26,.17],[.20,.25],[.14,.42],[.13,.59],[.17,.73],[.21,.80],[.16,.86]],
-    king: [[.33,.02],[.34,.08],[.29,.17],[.23,.25],[.17,.39],[.16,.54],[.20,.73],[.22,.83],[.14,.94]],
-  },
-};
+const io = new NodeIO().registerExtensions(KHRONOS_EXTENSIONS);
 
-const palettes = {
-  future: { body: '#a7bac4', trim: '#263b44', inset: '#74d4ea', metallic: .60, roughness: .27 },
-  medieval: { body: '#d9cbb5', trim: '#ad8046', inset: '#b27a45', metallic: .31, roughness: .46 },
-  alien: { body: '#839c89', trim: '#345851', inset: '#aa82ce', metallic: .22, roughness: .35 },
-};
+function hexToRgba(hex, a = 1) {
+  const c = new THREE.Color(hex);
+  return [c.r, c.g, c.b, a];
+}
 
-function geometryFor(faction, role) {
-  const parts = { body: [], trim: [], inset: [] };
-  const place = (slot, geometry, x = 0, y = 0, z = 0, yaw = 0) => {
-    geometry.rotateY(yaw).translate(x, y, z);
-    parts[slot].push(geometry);
-  };
-  const sides = faction === 'future' ? 8 : faction === 'alien' ? 40 : 32;
-  const lathe = (slot, points, segments = sides) => {
-    const profile = points.map(([r, y]) => new THREE.Vector2(r, y));
-    place(slot, new THREE.LatheGeometry(profile, segments));
-  };
-  const band = (slot, r, y, h) => lathe(slot, [[r - .02, y], [r, y + .012], [r, y + h - .012], [r - .02, y + h]]);
-  const solid = (slot, points, depth, bevel, yaw = 0, z = 0) => {
-    const outline = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
-    const geo = new THREE.ExtrudeGeometry(outline, { depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, steps: 1 });
-    geo.translate(0, 0, -depth / 2);
-    place(slot, geo, 0, 0, z, yaw);
-  };
-  const gem = (slot, x, y, z, width, height, depth) => {
-    const geo = new THREE.IcosahedronGeometry(1, faction === 'alien' ? 1 : 0).scale(width, height, depth);
-    place(slot, geo, x, y, z);
-  };
-  const around = (count, fn) => {
-    for (let i = 0; i < count; i++) fn(i * Math.PI * 2 / count, i);
-  };
+function hexToRgb(hex) {
+  const c = new THREE.Color(hex);
+  return [c.r, c.g, c.b];
+}
 
-  const section = profiles[faction][role];
-  lathe('body', [[0, 0], [section[0][0] - .024, 0], ...section, [0, section.at(-1)[1]]]);
-  band('trim', section[0][0] + .01, .072, .031);
+function computeCylindricalUvs(posArr) {
+  const count = posArr.length / 3;
+  const uvs = new Float32Array(count * 2);
+  for (let i = 0; i < count; i++) {
+    const x = posArr[i * 3];
+    const y = posArr[i * 3 + 1];
+    const z = posArr[i * 3 + 2];
+    const u = Math.atan2(z, x) / (Math.PI * 2) + 0.5;
+    const v = y;
+    uvs[i * 2] = u;
+    uvs[i * 2 + 1] = v;
+  }
+  return uvs;
+}
+
+function threeGeoToPrimitive(doc, buffer, geo, material) {
+  const nonIndexed = geo.index ? geo.toNonIndexed() : geo;
+  nonIndexed.computeVertexNormals();
+  const posAttr = nonIndexed.getAttribute('position');
+  const normAttr = nonIndexed.getAttribute('normal');
+  const posArr = new Float32Array(posAttr.array);
+  const uvArr = computeCylindricalUvs(posArr);
+
+  const posAcc = doc.createAccessor().setType('VEC3').setArray(posArr).setBuffer(buffer);
+  const normAcc = doc
+    .createAccessor()
+    .setType('VEC3')
+    .setArray(new Float32Array(normAttr.array))
+    .setBuffer(buffer);
+  const uvAcc = doc.createAccessor().setType('VEC2').setArray(uvArr).setBuffer(buffer);
+
+  return doc
+    .createPrimitive()
+    .setAttribute('POSITION', posAcc)
+    .setAttribute('NORMAL', normAcc)
+    .setAttribute('TEXCOORD_0', uvAcc)
+    .setMaterial(material);
+}
+
+function addPart(doc, buffer, mesh, geo, mat, [x, y, z], [rx, ry, rz] = [0, 0, 0]) {
+  const g = geo.clone();
+  if (rx || ry || rz) {
+    g.rotateX(rx);
+    g.rotateY(ry);
+    g.rotateZ(rz);
+  }
+  g.translate(x, y, z);
+  mesh.addPrimitive(threeGeoToPrimitive(doc, buffer, g, mat));
+}
+
+function buildFactionMaterials(doc, faction) {
+  const emissiveExt = doc.createExtension(KHRMaterialsEmissiveStrength);
+  const clearcoatExt = doc.createExtension(KHRMaterialsClearcoat);
+  const iridExt = doc.createExtension(KHRMaterialsIridescence);
+
+  if (faction === 'classic') {
+    const primary = doc
+      .createMaterial('classic_staunton')
+      .setBaseColorFactor(hexToRgba('#181c24'))
+      .setMetallicFactor(0.18)
+      .setRoughnessFactor(0.26)
+      .setExtension(
+        'KHR_materials_clearcoat',
+        clearcoatExt.createClearcoat().setClearcoatFactor(0.72).setClearcoatRoughnessFactor(0.16)
+      );
+    return { primary };
+  }
 
   if (faction === 'future') {
-    // Ceramic plates over a dark pressure frame; cyan appears only in joints and optical surfaces.
-    if (role === 'pawn') {
-      lathe('body', [[0,.56],[.12,.56],[.17,.61],[.17,.70],[.11,.77],[0,.77]]);
-      band('inset', .173, .624, .024);
-      solid('trim', [[-.07,.39],[.07,.39],[.085,.52],[-.085,.52]], .035, .008, 0, .116);
-    } else if (role === 'knight') {
-      solid('body', [[-.17,.27],[.18,.27],[.22,.43],[.29,.52],[.27,.64],[.09,.73],[.04,.91],[-.025,.96],[-.085,.80],[-.22,.70],[-.23,.49]], .20, .022);
-      for (const z of [-.111,.111]) {
-        solid('trim', [[-.17,.34],[.01,.34],[.08,.51],[-.03,.68],[-.16,.62]], .022, .008, 0, z);
-        solid('inset', [[.067,.644],[.191,.599],[.197,.622],[.074,.669]], .023, .003, 0, z);
-      }
-    } else if (role === 'bishop') {
-      for (const a of [-Math.PI / 2, Math.PI / 2]) {
-        solid('body', [[.025,.67],[.157,.71],[.16,.86],[.049,1.00],[.022,.90]], .19, .014, a);
-      }
-      gem('inset', 0, .83, 0, .10, .16, .10);
-    } else if (role === 'rook') {
-      around(4, (a) => solid('body', [[-.076,.68],[.076,.68],[.076,.88],[.045,.92],[-.076,.92]], .098, .009, a));
-      around(4, (a) => {
-        place('trim', new THREE.BoxGeometry(.17,.35,.04), Math.sin(a) * .22, .47, Math.cos(a) * .22, a);
-        place('inset', new THREE.BoxGeometry(.105,.21,.04), Math.sin(a) * .24, .52, Math.cos(a) * .24, a);
-        place('body', new THREE.BoxGeometry(.18,.16,.11), Math.sin(a) * .212, .815, Math.cos(a) * .212, a);
-      });
-    } else if (role === 'queen') {
-      around(6, (a) => solid('body', [[.095,.79],[.17,.79],[.24,.99],[.18,1.038],[.13,.95]], .082, .009, a));
-      gem('inset', 0, .89, 0, .11, .15, .11);
-    } else {
-      solid('body', [[-.044,.85],[.044,.85],[.044,.94],[.164,.94],[.164,1.00],[.044,1.00],[.044,1.13],[-.044,1.13],[-.044,1.00],[-.164,1.00],[-.164,.94],[-.044,.94]], .084, .009);
-      gem('inset', 0, .970, .057, .045, .046, .016);
-    }
-  } else if (faction === 'medieval') {
-    // Turned stone and warm metal collars, with broad engraved forms readable at tournament distance.
-    band('trim', section.at(-2)[0] + .009, section.at(-2)[1] - .019, .040);
-    if (role === 'pawn') {
-      lathe('body', [[0,.56],[.092,.56],[.139,.60],[.153,.67],[.143,.73],[.111,.77],[.05,.789],[0,.795]]);
-    } else if (role === 'knight') {
-      solid('body', [[-.20,.24],[.21,.24],[.20,.37],[.095,.41],[.135,.49],[.284,.54],[.30,.61],[.185,.70],[.089,.75],[.075,.927],[.028,.955],[-.011,.817],[-.144,.759],[-.234,.657],[-.251,.50]], .165, .032);
-      for (const z of [-.098,.098]) {
-        solid('trim', [[-.21,.37],[-.12,.41],[-.045,.53],[-.068,.65],[-.136,.71],[-.20,.62]], .026, .010, 0, z);
-        gem('inset', .14, .665, z, .029, .023, .025);
-      }
-    } else if (role === 'bishop') {
-      lathe('body', [[0,.70],[.127,.70],[.154,.76],[.15,.825],[.10,.92],[.04,1.01],[0,1.044]]);
-      for (const z of [-.122,.122]) solid('trim', [[-.095,.875],[-.068,.907],[.067,.804],[.046,.783]], .018, .004, 0, z);
-    } else if (role === 'rook') {
-      around(6, (a) => place('body', new THREE.BoxGeometry(.122,.132,.103), Math.sin(a) * .231, .842, Math.cos(a) * .231, a));
-      for (const z of [-.222,.222]) solid('trim', [[-.022,.40],[.022,.40],[.022,.573],[0,.617],[-.022,.573]], .019, .009, 0, z);
-    } else if (role === 'queen') {
-      around(5, (a) => solid('trim', [[.115,.795],[.20,.82],[.228,.97],[.187,1.019],[.148,.967]], .071, .013, a));
-      lathe('body', [[0,.82],[.10,.83],[.11,.91],[.072,.985],[0,1.01]]);
-      gem('inset', 0, .995, 0, .053, .067, .053);
-    } else {
-      solid('trim', [[-.036,.86],[.036,.86],[.041,.964],[.145,.952],[.161,1.027],[.042,1.008],[.048,1.128],[-.048,1.128],[-.042,1.008],[-.161,1.027],[-.145,.952],[-.041,.964]], .079, .012);
-    }
-  } else {
-    // Sculpted shells use bowed ribs and tapered overlapping lobes instead of machined collars.
-    const ribs = (count, top, radial) => around(count, (a, i) => {
-      const bend = i % 2 ? -.020 : .025;
-      solid('trim', [[radial - .045,.12],[radial + .011,.20],[radial + bend,.40],[radial - .045,top],[radial - .094,top - .08],[radial - .06,.32]], .057, .019, a);
-    });
-    if (role === 'pawn') {
-      lathe('body', [[0,.51],[.126,.51],[.16,.58],[.155,.68],[.10,.757],[0,.79]]);
-      ribs(3, .52, .214);
-      gem('inset', 0, .646, .128, .065, .042, .046);
-    } else if (role === 'knight') {
-      solid('body', [[-.205,.27],[.15,.27],[.085,.39],[.13,.49],[.27,.52],[.303,.602],[.194,.601],[.14,.64],[.30,.728],[.181,.769],[.03,.72],[-.097,.691],[-.12,.88],[-.208,.959],[-.18,.75],[-.253,.592],[-.232,.428]], .212, .024);
-      for (const z of [-.118,.118]) {
-        solid('trim', [[-.213,.41],[-.12,.37],[-.028,.50],[-.086,.63],[-.205,.585]], .022, .018, 0, z);
-        gem('inset', .09, .644, z, .050, .025, .023);
-      }
-    } else if (role === 'bishop') {
-      ribs(3, .73, .198);
-      around(3, (a) => solid('body', [[.025,.70],[.13,.72],[.176,.806],[.155,.897],[.04,1.026],[.086,.876]], .072, .023, a));
-      gem('inset', 0, .87, 0, .105, .155, .105);
-    } else if (role === 'rook') {
-      ribs(5, .77, .298);
-      around(5, (a) => solid('body', [[.162,.68],[.277,.70],[.269,.855],[.221,.951],[.183,.863]], .105, .026, a));
-      for (const z of [-.226,.226]) gem('inset', 0, .61, z, .067, .095, .04);
-    } else if (role === 'queen') {
-      ribs(5, .76, .222);
-      around(5, (a) => solid('body', [[.086,.77],[.188,.78],[.236,.897],[.204,1.077],[.157,.969],[.124,.951]], .067, .018, a));
-      gem('inset', 0, .933, 0, .115, .134, .115);
-    } else {
-      ribs(4, .83, .237);
-      solid('body', [[-.035,.86],[.035,.86],[.059,.958],[.166,.972],[.206,1.049],[.101,1.025],[.048,1.042],[0,1.155],[-.048,1.042],[-.101,1.025],[-.206,1.049],[-.166,.972],[-.059,.958]], .106, .019);
-      gem('inset', 0, .982, .066, .063, .091, .04);
-    }
+    const primary = doc
+      .createMaterial('future_titanium')
+      .setBaseColorFactor(hexToRgba('#e2e8f0'))
+      .setMetallicFactor(0.78)
+      .setRoughnessFactor(0.24);
+    const secondary = doc
+      .createMaterial('future_carbon')
+      .setBaseColorFactor(hexToRgba('#111827'))
+      .setMetallicFactor(0.32)
+      .setRoughnessFactor(0.48);
+    const glow = doc
+      .createMaterial('future_cyan_glow')
+      .setBaseColorFactor(hexToRgba('#00e5ff'))
+      .setMetallicFactor(0.2)
+      .setRoughnessFactor(0.14)
+      .setEmissiveFactor(hexToRgb('#00e5ff'))
+      .setExtension(
+        'KHR_materials_emissive_strength',
+        emissiveExt.createEmissiveStrength().setEmissiveStrength(2.4)
+      );
+    const gold = doc
+      .createMaterial('future_gold_trim')
+      .setBaseColorFactor(hexToRgba('#fbbf24'))
+      .setMetallicFactor(0.92)
+      .setRoughnessFactor(0.18)
+      .setEmissiveFactor(hexToRgb('#f59e0b'))
+      .setExtension(
+        'KHR_materials_emissive_strength',
+        emissiveExt.createEmissiveStrength().setEmissiveStrength(1.2)
+      );
+    return { primary, secondary, glow, gold };
   }
 
-  return parts;
+  if (faction === 'medieval') {
+    const primary = doc
+      .createMaterial('medieval_forged_steel')
+      .setBaseColorFactor(hexToRgba('#27303f'))
+      .setMetallicFactor(0.92)
+      .setRoughnessFactor(0.3);
+    const secondary = doc
+      .createMaterial('medieval_polished_gold')
+      .setBaseColorFactor(hexToRgba('#f59e0b'))
+      .setMetallicFactor(0.98)
+      .setRoughnessFactor(0.16);
+    const glow = doc
+      .createMaterial('medieval_amber_gem')
+      .setBaseColorFactor(hexToRgba('#fbbf24'))
+      .setMetallicFactor(0.65)
+      .setRoughnessFactor(0.15)
+      .setEmissiveFactor(hexToRgb('#f59e0b'))
+      .setExtension(
+        'KHR_materials_emissive_strength',
+        emissiveExt.createEmissiveStrength().setEmissiveStrength(2.0)
+      );
+    return { primary, secondary, glow };
+  }
+
+  // Alien: Glossy obsidian chitin + iridescence + emerald & violet bio-plasma
+  const primary = doc
+    .createMaterial('alien_obsidian_chitin')
+    .setBaseColorFactor(hexToRgba('#070a10'))
+    .setMetallicFactor(0.25)
+    .setRoughnessFactor(0.14)
+    .setExtension(
+      'KHR_materials_clearcoat',
+      clearcoatExt.createClearcoat().setClearcoatFactor(1.0).setClearcoatRoughnessFactor(0.08)
+    )
+    .setExtension(
+      'KHR_materials_iridescence',
+      iridExt.createIridescence().setIridescenceFactor(0.65).setIridescenceIOR(1.4)
+    );
+  const secondary = doc
+    .createMaterial('alien_emerald_bio')
+    .setBaseColorFactor(hexToRgba('#00ff88'))
+    .setMetallicFactor(0.15)
+    .setRoughnessFactor(0.16)
+    .setEmissiveFactor(hexToRgb('#00ff88'))
+    .setExtension(
+      'KHR_materials_emissive_strength',
+      emissiveExt.createEmissiveStrength().setEmissiveStrength(2.5)
+    );
+  const glow = doc
+    .createMaterial('alien_violet_psi')
+    .setBaseColorFactor(hexToRgba('#a855f7'))
+    .setMetallicFactor(0.15)
+    .setRoughnessFactor(0.16)
+    .setEmissiveFactor(hexToRgb('#a855f7'))
+    .setExtension(
+      'KHR_materials_emissive_strength',
+      emissiveExt.createEmissiveStrength().setEmissiveStrength(2.5)
+    );
+  return { primary, secondary, glow };
 }
 
-await fs.mkdir(out, { recursive: true });
-for (const [faction, roles] of Object.entries(profiles)) {
-  const palette = palettes[faction];
-  for (const role of Object.keys(roles)) {
-    const doc = new Document();
-    const buffer = doc.createBuffer();
-    const name = `${faction}_${role}`;
-    const mesh = doc.createMesh(name);
-    for (const [slot, geometries] of Object.entries(geometryFor(faction, role))) {
-      if (!geometries.length) continue;
-      const merged = mergeGeometries(geometries.map((g) => g.index ? g.toNonIndexed() : g));
-      const tint = new THREE.Color(palette[slot]);
-      const material = doc.createMaterial(`${faction}_${slot}`)
-        .setBaseColorFactor([tint.r, tint.g, tint.b, 1])
-        .setMetallicFactor(slot === 'inset' ? .32 : palette.metallic)
-        .setRoughnessFactor(slot === 'inset' ? .28 : palette.roughness);
-      if (slot === 'inset' && faction !== 'medieval') material.setEmissiveFactor(tint.clone().multiplyScalar(.33).toArray());
-      const primitive = doc.createPrimitive().setMaterial(material);
-      for (const [key, name] of [['position','POSITION'], ['normal','NORMAL'], ['uv','TEXCOORD_0']]) {
-        primitive.setAttribute(name, doc.createAccessor().setBuffer(buffer)
-          .setType(key === 'uv' ? 'VEC2' : 'VEC3').setArray(merged.getAttribute(key).array));
-      }
-      mesh.addPrimitive(primitive);
+function normalizeBasePiecePositions(piece, posArr) {
+  if (piece !== 'pawn') return;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (let i = 0; i < posArr.length; i += 3) {
+    let x = posArr[i];
+    let y = posArr[i + 1];
+    let z = posArr[i + 2];
+    if (y < 0.67) {
+      x += 0.129602;
+      z -= 0.129602;
+    } else {
+      x -= 0.254439;
+      y -= 0.1265;
+      z += 0.254439;
     }
-    const node = doc.createNode(name).setMesh(mesh);
-    doc.createScene(name).addChild(node);
-    await io.write(new URL(`${name}.glb`, out).pathname, doc);
-    console.log(`Exported ${name}`);
+    posArr[i] = x;
+    posArr[i + 1] = y;
+    posArr[i + 2] = z;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+  const spanY = Math.max(0.0001, maxY - minY);
+  for (let i = 0; i < posArr.length; i += 3) {
+    posArr[i + 1] = (posArr[i + 1] - minY) / spanY;
   }
 }
+
+/**
+ * Physically embeds or anchors every accessory directly into the main Staunton silhouette
+ * (ZERO disconnected floating spheres/cones/rings).
+ */
+function attachAnchoredDetails(doc, buffer, mesh, faction, piece, mats) {
+  if (faction === 'classic') return;
+
+  if (faction === 'future') {
+    const { secondary, glow, gold } = mats;
+    if (piece === 'pawn') {
+      // Embedded collar ring + 12 chrono notches + recessed chest chevrons
+      addPart(doc, buffer, mesh, new THREE.CylinderGeometry(0.17, 0.19, 0.055, 24), secondary, [0, 0.54, 0]);
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        addPart(doc, buffer, mesh, new THREE.BoxGeometry(0.028, 0.032, 0.04), glow, [Math.cos(a) * 0.175, 0.54, Math.sin(a) * 0.175], [0, -a, 0]);
+      }
+      addPart(doc, buffer, mesh, new THREE.BoxGeometry(0.095, 0.025, 0.04), glow, [-0.035, 0.39, 0.145], [0, 0, 0.55]);
+      addPart(doc, buffer, mesh, new THREE.BoxGeometry(0.095, 0.025, 0.04), glow, [0.035, 0.39, 0.145], [0, 0, -0.55]);
+    } else if (piece === 'knight') {
+      // Angular titanium armor plates + embedded cyan optic visor + anchored neck emitters
+      addPart(doc, buffer, mesh, new THREE.BoxGeometry(0.19, 0.16, 0.12), secondary, [0, 0.66, 0.07]);
+      addPart(doc, buffer, mesh, new THREE.BoxGeometry(0.21, 0.04, 0.13), glow, [0, 0.74, 0.14]);
+      addPart(doc, buffer, mesh, new THREE.CylinderGeometry(0.04, 0.045, 0.19, 14), glow, [0, 0.50, 0.02], [0, 0, Math.PI / 2]);
+    } else if (piece === 'bishop') {
+      // Anchored carbon socket + embedded prism + focal tip
+      addPart(doc, buffer, mesh, new THREE.CylinderGeometry(0.09, 0.12, 0.08, 16), secondary, [0, 0.83, 0]);
+      addPart(doc, buffer, mesh, new THREE.OctahedronGeometry(0.08, 0), glow, [0, 0.89, 0]);
+    } else if (piece === 'rook') {
+      // 4 hydraulic armored fins anchored to upper battlements + central plasma core
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        addPart(doc, buffer, mesh, new THREE.BoxGeometry(0.11, 0.22, 0.07), secondary, [Math.cos(a) * 0.19, 0.82, Math.sin(a) * 0.19], [0, -a, 0]);
+      }
+      addPart(doc, buffer, mesh, new THREE.CylinderGeometry(0.11, 0.11, 0.12, 16), glow, [0, 0.86, 0]);
+    } else if (piece === 'queen') {
+      // Anchored dark core at crown + tilted orbital ring connected via lateral struts
+      addPart(doc, buffer, mesh, new THREE.SphereGeometry(0.085, 16, 14), secondary, [0, 0.88, 0]);
+      addPart(doc, buffer, mesh, new THREE.CylinderGeometry(0.02, 0.02, 0.42, 8), secondary, [0, 0.85, 0], [0, 0, Math.PI / 2]);
+      addPart(doc, buffer, mesh, new THREE.TorusGeometry(0.21, 0.018, 10, 32), glow, [0, 0.85, 0], [Math.PI / 2.5, 0.25, 0]);
+      addPart(doc, buffer, mesh, new THREE.TorusGeometry(0.17, 0.014, 8, 28), gold, [0, 0.83, 0], [Math.PI / 2, 0, 0]);
+    } else if (piece === 'king') {
+      // Anchored collar + circuit cross seated firmly in crown + 3 pedestal nodes
+      addPart(doc, buffer, mesh, new THREE.CylinderGeometry(0.11, 0.14, 0.06, 16), secondary, [0, 0.84, 0]);
+      addPart(doc, buffer, mesh, new THREE.BoxGeometry(0.045, 0.15, 0.045), glow, [0, 0.91, 0]);
+      addPart(doc, buffer, mesh, new THREE.BoxGeometry(0.15, 0.04, 0.045), glow, [0, 0.93, 0]);
+      for (const x of [-0.13, 0, 0.13]) {
+        addPart(doc, buffer, mesh, new THREE.BoxGeometry(0.045, 0.045, 0.06), glow, [x, 0.07, 0.25]);
+      }
+    }
+    return;
+  }
+
+  if (faction === 'medieval') {
+    const { secondary, glow } = mats;
+    if (piece === 'pawn') {
+      // Embedded gold collar + anchored kite shield + spear finial seated in top
+      addPart(doc, buffer, mesh, new THREE.CylinderGeometry(0.17, 0.18, 0.045, 24), secondary, [0, 0.54, 0]);
+      addPart(doc, buffer, mesh, new THREE.BoxGeometry(0.18, 0.22, 0.06), secondary, [0, 0.34, 0.15]);
+      addPart(doc, buffer, mesh, new THREE.ConeGeometry(0.06, 0.14, 4), secondary, [0, 0.88, 0]);
+    } else if (piece === 'knight') {
+      // Gold chamfron seated onto snout + armored mane plates along back of neck
+      addPart(doc, buffer, mesh, new THREE.ConeGeometry(0.08, 0.26, 4), secondary, [0, 0.72, 0.16], [Math.PI / 3.2, 0, 0]);
+      for (let i = 0; i < 4; i++) {
+        addPart(doc, buffer, mesh, new THREE.BoxGeometry(0.065, 0.1, 0.12), secondary, [0, 0.82 - i * 0.11, -0.11 - i * 0.015]);
+      }
+    } else if (piece === 'bishop') {
+      // Embedded 4-point solar cross + central amber gem
+      addPart(doc, buffer, mesh, new THREE.BoxGeometry(0.042, 0.16, 0.045), secondary, [0, 0.89, 0]);
+      addPart(doc, buffer, mesh, new THREE.BoxGeometry(0.15, 0.042, 0.045), secondary, [0, 0.90, 0]);
+      addPart(doc, buffer, mesh, new THREE.OctahedronGeometry(0.042, 0), glow, [0, 0.90, 0.025]);
+    } else if (piece === 'rook') {
+      // Gold base collar + crenellation rivets + raised hexagonal gold shield embedded in shaft
+      addPart(doc, buffer, mesh, new THREE.CylinderGeometry(0.24, 0.25, 0.05, 24), secondary, [0, 0.16, 0]);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        addPart(doc, buffer, mesh, new THREE.SphereGeometry(0.026, 8, 8), secondary, [Math.cos(a) * 0.20, 0.88, Math.sin(a) * 0.20]);
+      }
+      addPart(doc, buffer, mesh, new THREE.CylinderGeometry(0.16, 0.16, 0.07, 6), secondary, [0, 0.45, 0.15], [Math.PI / 2, 0, 0]);
+    } else if (piece === 'queen') {
+      // Vertical gold sword engraving + anchored winged tiara spikes on crown
+      addPart(doc, buffer, mesh, new THREE.BoxGeometry(0.036, 0.34, 0.06), secondary, [0, 0.45, 0.14]);
+      addPart(doc, buffer, mesh, new THREE.CylinderGeometry(0.14, 0.16, 0.05, 24), secondary, [0, 0.86, 0]);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        addPart(doc, buffer, mesh, new THREE.ConeGeometry(0.035, 0.14, 4), secondary, [Math.cos(a) * 0.13, 0.93, Math.sin(a) * 0.13]);
+      }
+    } else if (piece === 'king') {
+      // Double runic gold base rings + anchored imperial crown collar + cross with amber gem
+      addPart(doc, buffer, mesh, new THREE.TorusGeometry(0.24, 0.02, 8, 28), secondary, [0, 0.08, 0], [Math.PI / 2, 0, 0]);
+      addPart(doc, buffer, mesh, new THREE.TorusGeometry(0.20, 0.018, 8, 28), secondary, [0, 0.15, 0], [Math.PI / 2, 0, 0]);
+      addPart(doc, buffer, mesh, new THREE.CylinderGeometry(0.11, 0.13, 0.055, 20), secondary, [0, 0.85, 0]);
+      addPart(doc, buffer, mesh, new THREE.BoxGeometry(0.042, 0.15, 0.042), secondary, [0, 0.92, 0]);
+      addPart(doc, buffer, mesh, new THREE.BoxGeometry(0.14, 0.04, 0.042), secondary, [0, 0.94, 0]);
+      addPart(doc, buffer, mesh, new THREE.OctahedronGeometry(0.045, 0), glow, [0, 0.94, 0.025]);
+    }
+    return;
+  }
+
+  // Alien: Embedded bio-vesicles, dorsal crests, organic ribs & dual core
+  const { secondary, glow } = mats;
+  if (piece === 'pawn') {
+    // Embedded emerald bio-vesicle fused into chest
+    addPart(doc, buffer, mesh, new THREE.SphereGeometry(0.085, 14, 12), secondary, [0, 0.44, 0.11]);
+    addPart(doc, buffer, mesh, new THREE.TorusGeometry(0.16, 0.02, 8, 24), glow, [0, 0.54, 0], [Math.PI / 2, 0, 0]);
+  } else if (piece === 'knight') {
+    // 6 bioluminescent dorsal nodes embedded along spine
+    for (let i = 0; i < 6; i++) {
+      const m = i % 2 === 0 ? secondary : glow;
+      addPart(doc, buffer, mesh, new THREE.SphereGeometry(0.036, 10, 8), m, [0, 0.82 - i * 0.085, -0.09 - i * 0.014]);
+    }
+  } else if (piece === 'bishop') {
+    // Organic rib cage anchored into mitre base enclosing central violet crystal
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      addPart(doc, buffer, mesh, new THREE.BoxGeometry(0.032, 0.18, 0.032), secondary, [Math.cos(a) * 0.085, 0.93, Math.sin(a) * 0.085]);
+    }
+    addPart(doc, buffer, mesh, new THREE.OctahedronGeometry(0.068, 0), glow, [0, 0.95, 0]);
+  } else if (piece === 'rook') {
+    // 4 thick chitin ribs anchored from base to upper vents
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      addPart(doc, buffer, mesh, new THREE.BoxGeometry(0.055, 0.66, 0.065), secondary, [Math.cos(a) * 0.185, 0.46, Math.sin(a) * 0.185]);
+      addPart(doc, buffer, mesh, new THREE.SphereGeometry(0.04, 10, 8), secondary, [Math.cos(a) * 0.175, 0.85, Math.sin(a) * 0.175]);
+    }
+  } else if (piece === 'queen') {
+    // Curved crown spines + neck core + embedded shoulder bio-glands (zero floating spheres)
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      addPart(doc, buffer, mesh, new THREE.ConeGeometry(0.03, 0.15, 6), glow, [Math.cos(a) * 0.14, 0.91, Math.sin(a) * 0.14], [Math.sin(a) * 0.25, 0, -Math.cos(a) * 0.25]);
+    }
+    addPart(doc, buffer, mesh, new THREE.SphereGeometry(0.065, 12, 10), secondary, [0, 0.70, 0.10]);
+    addPart(doc, buffer, mesh, new THREE.SphereGeometry(0.048, 10, 8), glow, [0.15, 0.62, 0]);
+    addPart(doc, buffer, mesh, new THREE.SphereGeometry(0.048, 10, 8), secondary, [-0.15, 0.62, 0]);
+  } else if (piece === 'king') {
+    // Embedded body filaments + anchored neural core + intertwined dual rings seated in crown
+    addPart(doc, buffer, mesh, new THREE.SphereGeometry(0.075, 12, 10), secondary, [0, 0.84, 0]);
+    addPart(doc, buffer, mesh, new THREE.TorusGeometry(0.13, 0.022, 8, 24), glow, [0, 0.85, 0], [Math.PI / 3, 0.4, 0]);
+    addPart(doc, buffer, mesh, new THREE.TorusGeometry(0.13, 0.022, 8, 24), secondary, [0, 0.85, 0], [-Math.PI / 3, -0.4, 0]);
+    addPart(doc, buffer, mesh, new THREE.BoxGeometry(0.032, 0.56, 0.045), secondary, [0, 0.42, 0.145]);
+  }
+}
+
+async function run() {
+  for (const faction of ['classic', 'future', 'medieval', 'alien']) {
+    for (const piece of ['pawn', 'rook', 'knight', 'bishop', 'queen', 'king']) {
+      const basePath = path.join(BASE_DIR, `${piece}.glb`);
+      const outPath = path.join(OUT_DIR, `${faction}_${piece}.glb`);
+      const baseDoc = await io.read(basePath);
+      const basePrim = baseDoc.getRoot().listMeshes()[0].listPrimitives()[0];
+      const posArr = new Float32Array(basePrim.getAttribute('POSITION').getArray());
+      normalizeBasePiecePositions(piece, posArr);
+      const normArr = new Float32Array(basePrim.getAttribute('NORMAL').getArray());
+      const uvArr = computeCylindricalUvs(posArr);
+
+      const doc = new Document();
+      const buffer = doc.createBuffer();
+      const mats = buildFactionMaterials(doc, faction);
+
+      const posAcc = doc.createAccessor().setType('VEC3').setArray(posArr).setBuffer(buffer);
+      const normAcc = doc.createAccessor().setType('VEC3').setArray(normArr).setBuffer(buffer);
+      const uvAcc = doc.createAccessor().setType('VEC2').setArray(uvArr).setBuffer(buffer);
+      const prim = doc
+        .createPrimitive()
+        .setAttribute('POSITION', posAcc)
+        .setAttribute('NORMAL', normAcc)
+        .setAttribute('TEXCOORD_0', uvAcc)
+        .setMaterial(mats.primary);
+
+      const mesh = doc.createMesh(`${faction}_${piece}`).addPrimitive(prim);
+      attachAnchoredDetails(doc, buffer, mesh, faction, piece, mats);
+
+      const node = doc.createNode(`${faction}_${piece}`).setMesh(mesh);
+      doc.createScene('Scene').addChild(node);
+      await doc.transform(prune());
+      await io.write(outPath, doc);
+
+      const sz = fs.statSync(outPath).size;
+      if (sz < 1000) throw new Error(`Empty GLB: ${outPath}`);
+      console.log(`Built anchored PBR ${faction}_${piece}.glb (${sz} bytes)`);
+    }
+  }
+  console.log('BUILD_18_ANCHORED_PBR_PIECES_COMPLETE');
+}
+
+run().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

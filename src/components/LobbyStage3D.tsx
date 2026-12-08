@@ -122,17 +122,10 @@ const Studio32PieceBoard: React.FC<{ faction: Exclude<FactionId, 'classic'>; opp
 };
 
 function terrainHeight(x: number, z: number, chapter: number): number {
-  if (chapter === 1) {
-    const basin = Math.hypot(x * 0.72, (z + 1.3) * 1.32);
-    return -0.43 * Math.exp(-(basin ** 2) / 5) + 0.43 * Math.exp(-((basin - 3.1) ** 2) * 2) + Math.sin(x * 1.4 - z) * 0.08;
-  }
-  if (chapter === 2) {
-    const ridge = x * 0.58 + z * 0.84;
-    return 0.65 * Math.exp(-(ridge ** 2) * 0.7) + 0.18 * Math.cos(x * 1.7) - 0.16 * Math.sin(z * 2.9);
-  }
-  const cells = Math.cos(x * 0.89 + z * 0.71) * Math.sin(z * 1.09 - x * 0.61);
-  return 0.36 * cells + 0.18 * Math.sin(Math.hypot(x - 1, z) * 3.4);
-
+  const base = Math.sin(x * 0.48 + chapter) * 0.45 + Math.cos(z * 0.55 - chapter * 0.6) * 0.38;
+  const rim = Math.sin((x + z) * 0.8) * 0.15;
+  const outcrop = Math.cos(x * 2.6 + z * 1.9) * 0.048;
+  return base + rim + outcrop;
 }
 
 function contourMap(terrain: THREE.PlaneGeometry) {
