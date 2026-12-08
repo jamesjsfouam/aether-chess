@@ -833,10 +833,7 @@ export function App() {
         const chosenMove = result.bestMove;
 
         // Ensure player's move & unit animation finish cleanly before AI responds
-        const justCastled = stateAfterWhite.moveHistory.at(-1)?.kind === 'castle';
-        const minPacingMs = justCastled
-          ? (settings.animationSpeed === 'fast' ? 390 : 970)
-          : (settings.animationSpeed === 'fast' ? 280 : 720);
+        const minPacingMs = settings.animationSpeed === 'fast' ? 280 : 720;
         const elapsedSinceMove = performance.now() - turnStartMs;
         if (elapsedSinceMove < minPacingMs) {
           await new Promise((r) => window.setTimeout(r, minPacingMs - elapsedSinceMove));

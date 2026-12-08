@@ -67,16 +67,12 @@ interface Props {
   onSquareClick: (coord: Coord) => void;
 }
 
-function studioFieldOfView(aspect: number) {
-  return THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(21)) / Math.min(1, aspect)));
-}
-
 function boardToWorld(row: number, col: number): { x: number; z: number } {
   return { x: col - 3.5, z: row - 3.5 };
 }
 
 const BOARD_3D_PALETTES: Record<BoardThemeId, { light: string; dark: string }> = {
-  tournament: { light: '#c6c7bc', dark: '#546462' },
+  tournament: { light: '#cbd5e1', dark: '#1e293b' },
   aether_dark: { light: '#cbd5e1', dark: '#151e2e' },
   ice: { light: '#dbeafe', dark: '#1e293b' },
   walnut: { light: '#e2d2b5', dark: '#291d16' },
@@ -176,7 +172,7 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     const scene = new THREE.Scene();
     sceneRef.current = scene;
 
-    const camera = new THREE.PerspectiveCamera(studioFieldOfView(width / height), width / height, 0.1, 100);
+    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);
     camera.position.set(0, 9.0, 8.8);
     cameraRef.current = camera;
 
@@ -199,7 +195,7 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     renderer.shadowMap.enabled = qualityRef.current === 'ultra' || qualityRef.current === 'high';
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.78;
+    renderer.toneMappingExposure = 0.88;
     rendererRef.current = renderer;
     (window as unknown as { __AETHER_GL_INFO__?: () => unknown }).__AETHER_GL_INFO__ = () => ({
       memory: renderer.info.memory,
@@ -241,7 +237,7 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     keyLight.shadow.camera.bottom = -6;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x8dc5d4, 1.15);
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.6);
     rimLight.position.set(-6, 5, -6);
     scene.add(rimLight);
 
@@ -251,7 +247,7 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     scene.add(backRimLight);
     backRimLightRef.current = backRimLight;
 
-    const fillLight = new THREE.DirectionalLight(0xf8fafc, 0.60);
+    const fillLight = new THREE.DirectionalLight(0xf8fafc, 0.85);
     fillLight.position.set(3.5, 4.5, 9.5);
     scene.add(fillLight);
     fillLightRef.current = fillLight;
@@ -285,31 +281,25 @@ export const ChessBoard3D = memo(function ChessBoard3D({
 
     const frameGeo = new THREE.BoxGeometry(8.9, 0.42, 8.9);
     const frameMat = new THREE.MeshPhysicalMaterial({
-      color: 0x34342f,
+      color: 0x28292c,
       bumpMap: frameBump,
       bumpScale: 0.015,
       roughness: 0.34,
       metalness: 0.45,
-      clearcoat: 0.28,
+      clearcoat: 0.65,
     });
     const frameMesh = new THREE.Mesh(frameGeo, frameMat);
     frameMesh.position.y = -0.22;
     frameMesh.receiveShadow = true;
     scene.add(frameMesh);
     frameMeshRef.current = frameMesh;
-    const inlayCorners = [[-4.16, -4.16], [4.16, -4.16], [4.16, 4.16], [-4.16, 4.16]];
-    const inlay = new THREE.LineLoop(
-      new THREE.BufferGeometry().setFromPoints(inlayCorners.map(([x, z]) => new THREE.Vector3(x, 0.002, z))),
-      new THREE.LineBasicMaterial({ color: 0xa08965, transparent: true, opacity: 0.65 })
-    );
-    scene.add(inlay);
 
 
     // 64 Squares with high-contrast satin stone (#cbd5e1) vs deep slate (#1e293b)
     const sqNormal = texLoader.load(publicAsset('/assets/textures/surface_normal.jpg'));
     sqNormal.wrapS = THREE.RepeatWrapping;
     sqNormal.wrapT = THREE.RepeatWrapping;
-    const sqGeo = new THREE.BoxGeometry(0.986, 0.08, 0.986);
+    const sqGeo = new THREE.BoxGeometry(1, 0.08, 1);
     const tileMaterial = new THREE.MeshPhysicalMaterial({
       normalMap: sqNormal,
       normalScale: new THREE.Vector2(0.05, 0.05),
@@ -328,54 +318,6 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     tiles.receiveShadow = true;
     scene.add(tiles);
     squaresRef.current = tiles;
-
-    const marks = document.createElement('canvas');
-    marks.width = marks.height = 1024;
-    const lettering = marks.getContext('2d')!;
-    lettering.font = '500 14px monospace';
-    lettering.textAlign = 'center';
-    lettering.textBaseline = 'middle';
-    lettering.fillStyle = '#dbc49d';
-    const pixelsPerSquare = 1024 / 8.9;
-    for (const side of [0, Math.PI]) {
-      lettering.save();
-      lettering.translate(512, 512);
-      lettering.rotate(side);
-      for (let i = 0; i < 8; i++) {
-        const offset = (i - 3.5) * pixelsPerSquare;
-        lettering.fillText('abcdefgh'[side ? 7 - i : i], offset, 4.30 * pixelsPerSquare);
-        lettering.fillText(side ? String(i + 1) : String(8 - i), -4.3 * pixelsPerSquare, offset);
-      }
-      lettering.restore();
-    }
-    const markMap = new THREE.CanvasTexture(marks);
-    markMap.colorSpace = THREE.SRGBColorSpace;
-    markMap.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    const coordinates = new THREE.Mesh(new THREE.PlaneGeometry(8.9, 8.9),
-      new THREE.MeshBasicMaterial({ map: markMap, transparent: true, depthWrite: false }));
-    coordinates.rotation.x = -Math.PI / 2;
-    coordinates.position.y = -0.006;
-    scene.add(coordinates);
-
-    const shadowSurface = document.createElement('canvas');
-    shadowSurface.width = shadowSurface.height = 64;
-    const ink = shadowSurface.getContext('2d')!;
-    const blend = ink.createRadialGradient(32, 32, 4, 32, 32, 32);
-    blend.addColorStop(0, 'rgba(6, 11, 11, 0.55)');
-    blend.addColorStop(0.62, 'rgba(6, 11, 11, 0.32)');
-    blend.addColorStop(1, 'rgba(6, 11, 11, 0)');
-    ink.fillStyle = blend;
-    ink.fillRect(0, 0, 64, 64);
-    const shadowMap = new THREE.CanvasTexture(shadowSurface);
-    const shadows = new THREE.InstancedMesh(
-      new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ map: shadowMap, transparent: true, depthWrite: false }),
-      64
-    );
-    shadows.count = 0;
-    shadows.frustumCulled = false;
-    const shadowPose = new THREE.Object3D();
-    scene.add(shadows);
 
     // Physical 3D Tournament Clock resting next to the board
     const clockGroup = new THREE.Group();
@@ -450,7 +392,6 @@ export const ChessBoard3D = memo(function ChessBoard3D({
       const w = container.clientWidth || 640;
       const h = container.clientHeight || 640;
       camera.aspect = w / h;
-      camera.fov = studioFieldOfView(camera.aspect);
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       composer?.setSize(w, h);
@@ -467,25 +408,15 @@ export const ChessBoard3D = memo(function ChessBoard3D({
       // Selected piece smooth levitation & reactive combat overlays
       const selId = selectedIdRef.current;
       const elapsedSec = now * 0.001;
-      let shadowCount = 0;
       for (const [id, mesh] of pieceMeshesRef.current.entries()) {
-        if (!mesh.userData.executing && !animations.current?.isMoving(mesh) && mesh.rotation.z !== Math.PI / 2) {
-          mesh.position.y = id === selId ? 0.045 : 0;
-        }
-        if (mesh.visible) {
-          shadowPose.position.set(mesh.position.x, 0.003, mesh.position.z);
-          shadowPose.scale.setScalar(0.74 + Math.min(1, mesh.position.y) * 0.18);
-          shadowPose.updateMatrix();
-          shadows.setMatrixAt(shadowCount++, shadowPose.matrix);
+        if (!animations.current?.isMoving(mesh) && mesh.rotation.z !== Math.PI / 2) {
+          mesh.position.y = id === selId ? 0.24 + Math.sin(now * 0.005) * 0.06 : 0;
         }
         const pData = pieceDataRef.current.get(id);
         if (pData && refreshOverlays) {
           syncPieceCombatOverlays(mesh, pData, elapsedSec);
         }
       }
-      shadows.count = shadowCount;
-      shadows.instanceMatrix.needsUpdate = true;
-
       updateArenaEnvironment(envCtxRef.current, now * 0.001, weatherMultRef.current);
 
       controls.update();
@@ -523,9 +454,6 @@ export const ChessBoard3D = memo(function ChessBoard3D({
       if (envCtxRef.current) disposeArenaEnvironment(envCtxRef.current);
       for (const piece of pieceMeshesRef.current.values()) disposeDynamicPieceGroup(piece);
       markersGroupRef.current?.removeFromParent();
-      shadows.dispose();
-      shadowMap.dispose();
-      markMap.dispose();
       tiles.dispose();
       squaresRef.current = null;
       disposeObjectResources(scene);
@@ -750,7 +678,6 @@ export const ChessBoard3D = memo(function ChessBoard3D({
       kingMesh?.scale.setScalar(1);
       if (kingMesh) {
         kingMesh.visible = true;
-        delete kingMesh.userData.executing;
       }
     };
 

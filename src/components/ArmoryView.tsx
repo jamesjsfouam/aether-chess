@@ -10,7 +10,7 @@ import { ArrowLeft, Film, Shield, Trophy, Zap } from 'lucide-react';
 import { ABILITIES, PIECE_LABELS, getAbilityForPiece } from '../engine/factions';
 import type { FactionId, GameMode, PieceType } from '../engine/types';
 import { DynamicPieceLoader } from './three/DynamicPieceLoader';
-import { BoardMotionPreview } from './BoardMotionPreview';
+import { ACEmblemIcon } from './icons/CustomIcons';
 import { FactionPieceSVG } from './pieces/FactionPieceSVG';
 
 interface Props {
@@ -101,7 +101,6 @@ export const ArmoryView: React.FC<Props> = ({
   const [pieceType, setPieceType] = useState<PieceType>('k');
   const [pieceColor, setPieceColor] = useState<'w' | 'b'>('w');
   const [vfxPulseId, setVfxPulseId] = useState(0);
-  const [showMotion, setShowMotion] = useState(false);
 
   const abilityId = getAbilityForPiece(faction, pieceType, gameMode);
   const ability = abilityId ? ABILITIES[abilityId] : null;
@@ -109,12 +108,8 @@ export const ArmoryView: React.FC<Props> = ({
   const dossier = STORY_MISSIONS.find((entry) => entry.faction === faction && entry.unlockedRole === pieceType)?.unitDossier;
   const balance = getAbilityBalance(faction, pieceType);
 
-  if (showMotion) {
-    return <BoardMotionPreview initialFamily={faction} initialRole={pieceType} onBack={() => setShowMotion(false)} />;
-  }
-
   return (
-    <main data-studio-view="armory" className="relative flex h-dvh w-screen flex-col overflow-hidden bg-[#121417] text-[#F4F1EA]">
+    <main className="relative flex h-dvh w-screen flex-col overflow-hidden bg-[#121417] text-[#F4F1EA]">
       {/* Top Bar (52px — Figma 09 · Armero / v1.1) */}
       <header className="relative z-20 flex h-[52px] shrink-0 items-center justify-between border-b border-[#2A2F3A] bg-[#121417] px-4">
         <div className="flex items-center gap-3">
@@ -127,7 +122,7 @@ export const ArmoryView: React.FC<Props> = ({
             Volver
           </button>
           <span className="font-display text-sm font-bold text-[#F4F1EA]">
-            Armero
+            Armero / Catálogo de unidades
           </span>
         </div>
 
@@ -146,17 +141,18 @@ export const ArmoryView: React.FC<Props> = ({
           >
             <Trophy size={14} strokeWidth={1.75} /> Hazañas
           </button>
-          <button type="button" className="studio-button" onClick={() => setShowMotion(true)}>
-            Animaciones en tablero
-          </button>
+          <div className="hidden items-center gap-2 rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] px-3 py-1.5 sm:flex whitespace-nowrap">
+            <ACEmblemIcon className="h-4 w-4 text-[#F4F1EA]" />
+            <span className="font-mono text-xs tabular-nums text-[#F4F1EA]">ALBA_ROOK / 1816</span>
+          </div>
         </div>
       </header>
 
       {/* 3-Column Studio Workspace: 280px Left | Center 3D Viewer | 320px Right */}
-      <div className="armory-layout relative z-10 flex min-h-0 flex-1">
+      <div className="relative z-10 flex min-h-0 flex-1">
         {/* Left Column (280px) */}
         <aside className="flex h-full w-[220px] shrink-0 xl:w-[280px] flex-col justify-between border-r border-[#2A2F3A] bg-[#121417]">
-          <div className="armory-roles min-h-0 flex-1 overflow-y-auto p-3 space-y-1.5">
+          <div className="min-h-0 flex-1 overflow-y-auto p-3 space-y-1.5">
             {ROLES.map(({ type, roleSub }) => {
               const active = pieceType === type;
               return (
@@ -219,7 +215,7 @@ export const ArmoryView: React.FC<Props> = ({
         </aside>
 
         {/* Center 3D Studio Viewer */}
-        <section className="armory-viewer relative min-w-0 flex-1 bg-[#121417]">
+        <section className="relative min-w-0 flex-1 bg-[#121417]">
           <SceneryBackdrop scene="studio" />
           <SceneryWebGLBoundary>
             <Canvas
@@ -242,7 +238,7 @@ export const ArmoryView: React.FC<Props> = ({
           </SceneryWebGLBoundary>
 
           {/* Bottom 3 Faction Selector Plates */}
-          <div className="armory-families pointer-events-auto absolute bottom-5 left-1/2 z-10 flex -translate-x-1/2 gap-2.5">
+          <div className="pointer-events-auto absolute bottom-5 left-1/2 z-10 flex -translate-x-1/2 gap-2.5">
             {(['future', 'medieval', 'alien'] as const).map((f) => {
               const meta = FACTION_META[f];
               const active = faction === f;
@@ -274,7 +270,7 @@ export const ArmoryView: React.FC<Props> = ({
           <div className="space-y-5">
             <div>
               <div className="font-mono text-[10px] uppercase tracking-widest" style={{ color: fMeta.color }}>
-                {fMeta.name}
+                ARQUITECTURA / SILUETA · {fMeta.code} · {fMeta.name}
               </div>
               <h2 className="mt-1.5 font-display text-2xl font-bold text-[#F4F1EA]">
                 {dossier?.unitName ?? PIECE_LABELS[pieceType]}

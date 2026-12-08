@@ -6,6 +6,7 @@ import { FactionPieceSVG } from './pieces/FactionPieceSVG';
 import { PIECE_LABELS } from '../engine/factions';
 import type { FactionId } from '../engine/types';
 import { LobbyStage3D } from './LobbyStage3D';
+import { ACEmblemIcon } from './icons/CustomIcons';
 import { ChapterIntroSequence } from './campaign/ChapterIntroSequence';
 
 interface Props {
@@ -120,6 +121,10 @@ export const StoryCampaign: React.FC<Props> = ({ cleared, onBack, onStart }) => 
           </span>
         </div>
 
+        <div className="flex items-center gap-2 rounded-[2px] border border-[#2A2F3A] bg-[#1A1D23] px-3 py-1 whitespace-nowrap">
+          <ACEmblemIcon className="h-4 w-4 text-[#F4F1EA]" />
+          <span className="font-mono text-xs tabular-nums text-[#F4F1EA]">ALBA_ROOK / 1816</span>
+        </div>
       </header>
 
       {/* Split Workspace: 340px Left Editorial Column + 3D Topographic Map */}
@@ -218,7 +223,7 @@ export const StoryCampaign: React.FC<Props> = ({ cleared, onBack, onStart }) => 
         {/* Right 3D Topographic Map Workspace */}
         <section
           data-testid="campaign-conduit-map"
-          className="campaign-cartography relative min-h-[400px] flex-1 overflow-hidden"
+          className="relative min-h-[400px] flex-1 overflow-hidden"
         >
           {/* Luminous Route SVG Connecting the 6 3D Terrain Nodes */}
           <svg
@@ -237,7 +242,7 @@ export const StoryCampaign: React.FC<Props> = ({ cleared, onBack, onStart }) => 
                   x2={next.x}
                   y2={next.y}
                   stroke={isUnlocked ? '#C8963E' : '#78716a'}
-                  strokeWidth={isUnlocked ? "2" : "1.3"}
+                  strokeWidth="1.3"
                   pathLength="1"
                   vectorEffect="non-scaling-stroke"
                   strokeDasharray={isUnlocked ? undefined : '0.08 0.07'}
