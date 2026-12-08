@@ -1,0 +1,7 @@
+Perspective background images rendered from Poly Haven HDRIs, CC0:
+studio.webp and quantum.webp: Photo Studio Loft Hall
+orbital.webp: Ferndale Studio 04
+obsidian.webp: Monkstown Castle
+hive.webp: Moonless Golf
+forge.webp: Ferndale Studio 12
+https://polyhaven.com/license

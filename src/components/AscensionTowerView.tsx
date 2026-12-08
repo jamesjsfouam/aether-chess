@@ -1,3 +1,4 @@
+import { SceneryBackdrop, SceneryWebGLBoundary } from './SceneryBackdrop';
 import { STUDIO_ENVIRONMENT, STUDIO_STONE } from '../config/assets';
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber';
@@ -162,7 +163,6 @@ function TowerMonolithScene({
 
   return (
     <>
-      <color attach="background" args={['#0E1014']} />
       <fog attach="fog" args={['#0E1014', 10, 24]} />
       <ambientLight intensity={0.55} />
       <directionalLight position={[6, 12, 7]} intensity={1.45} color="#F4F1EA" />
@@ -426,15 +426,18 @@ export const AscensionTowerView: React.FC<AscensionTowerViewProps> = ({
 
         {/* C. Escenario 3D Vertical Central y Derecho (calc(100vw - 340px)) */}
         <main className="relative min-w-0 flex-1 overflow-hidden bg-[#121417]">
+          <SceneryBackdrop scene="obsidian" />
           <div className="absolute inset-0">
-            <Canvas camera={{ position: [-0.45, 1.2, 9.2], fov: 38 }}>
-              <TowerMonolithScene
-                currentFloor={activeFloorDef.floor}
-                clearedFloors={run.clearedFloors}
-                accentHex={FACTION_ACCENTS[run.faction]}
-                onProjectedUpdate={handleProjectedUpdate}
-              />
-            </Canvas>
+            <SceneryWebGLBoundary>
+              <Canvas camera={{ position: [-0.45, 1.2, 9.2], fov: 38 }}>
+                <TowerMonolithScene
+                  currentFloor={activeFloorDef.floor}
+                  clearedFloors={run.clearedFloors}
+                  accentHex={FACTION_ACCENTS[run.faction]}
+                  onProjectedUpdate={handleProjectedUpdate}
+                />
+              </Canvas>
+            </SceneryWebGLBoundary>
           </div>
 
           {/* 1px Leader Lines + Reticles SVG Overlay */}

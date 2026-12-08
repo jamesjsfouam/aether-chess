@@ -106,7 +106,6 @@ export function buildArenaEnvironment(
   let spores: THREE.Points | null = null;
 
   if (envId === 'orbital') {
-    scene.background = new THREE.Color('#121417');
     scene.fog = new THREE.FogExp2('#121417', 0.032);
 
     lights.hemiLight.color.set('#e2e8f0');
@@ -221,7 +220,6 @@ export function buildArenaEnvironment(
     );
     group.add(spores);
   } else if (envId === 'obsidian') {
-    scene.background = new THREE.Color('#0c0908');
     scene.fog = new THREE.FogExp2('#0c0908', 0.01);
 
     lights.hemiLight.color.set('#fde68a');
@@ -341,7 +339,6 @@ export function buildArenaEnvironment(
     group.add(spores);
   } else if (envId === 'hive') {
     // 'hive' - Nido Biomecanico
-    scene.background = new THREE.Color('#040a09');
     scene.fog = new THREE.FogExp2('#040a09', 0.009);
 
     lights.hemiLight.color.set('#6ee7b7');
@@ -425,7 +422,6 @@ export function buildArenaEnvironment(
     group.add(spores);
   } else if (envId === 'quantum') {
     // 'quantum' - Archivo Cuantico (Camara de Datos)
-    scene.background = new THREE.Color('#030612');
     scene.fog = new THREE.FogExp2('#040817', 0.008);
 
     lights.hemiLight.color.set('#a5b4fc');
@@ -527,7 +523,6 @@ export function buildArenaEnvironment(
     group.add(spores);
   } else {
     // 'forge' - Forja Estelar (Nucleo Solar)
-    scene.background = new THREE.Color('#0e0604');
     scene.fog = new THREE.FogExp2('#120704', 0.009);
 
     lights.hemiLight.color.set('#fde68a');

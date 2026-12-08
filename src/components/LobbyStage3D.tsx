@@ -1,5 +1,6 @@
+import { SceneryBackdrop, SceneryWebGLBoundary } from './SceneryBackdrop';
 import { publicAsset, STUDIO_ENVIRONMENT } from '../config/assets';
-import React, { Component, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { Environment } from '@react-three/drei';
 import * as THREE from 'three';
@@ -30,17 +31,6 @@ function loadCachedGltf(url: string): Promise<THREE.Group | null> {
   return p;
 }
 
-class WebGLBoundary extends Component<{ children: React.ReactNode }, { hasError: boolean }> {
-  state = { hasError: false };
-  static getDerivedStateFromError() {
-    return { hasError: true };
-  }
-  render() {
-    if (this.state.hasError) return null;
-    return this.props.children;
-  }
-}
-
 const BACK_RANK: PieceType[] = ['r', 'n', 'b', 'q', 'k', 'b', 'n', 'r'];
 
 const FACTION_LIGHT_COLORS: Record<Exclude<FactionId, 'classic'>, string> = {
@@ -52,7 +42,7 @@ const FACTION_LIGHT_COLORS: Record<Exclude<FactionId, 'classic'>, string> = {
 function StudioFloor() {
   return <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.66, 0]} receiveShadow>
     <planeGeometry args={[120, 120]} />
-    <meshStandardMaterial color="#242426" roughness={0.93} />
+    <meshStandardMaterial color="#242426" roughness={0.93} transparent opacity={0.83} />
   </mesh>;
 }
 
@@ -266,7 +256,8 @@ export const LobbyStage3D: React.FC<LobbyStage3DProps> = ({
 
   return (
     <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0">
-      <WebGLBoundary>
+      <SceneryBackdrop scene={mode === 'campaign' ? (chapter === 1 ? 'orbital' : chapter === 2 ? 'obsidian' : 'hive') : arena ?? 'studio'} />
+      <SceneryWebGLBoundary>
         <Canvas
           dpr={1}
           frameloop="demand"
@@ -277,9 +268,9 @@ export const LobbyStage3D: React.FC<LobbyStage3DProps> = ({
             camera.lookAt(0.47, -0.28, -0.95);
             gl.toneMapping = THREE.ACESFilmicToneMapping;
             gl.toneMappingExposure = 0.88;
+            gl.setClearColor('#121417', 0);
           }}
         >
-          <color attach="background" args={['#121417']} />
           <fogExp2 attach="fog" args={['#121417', 0.042]} />
           {mode === 'lobby' ? (
             <Studio32PieceBoard faction={faction} opponentFaction={opponentFaction} />
@@ -293,7 +284,7 @@ export const LobbyStage3D: React.FC<LobbyStage3DProps> = ({
             />
           </Suspense>
         </Canvas>
-      </WebGLBoundary>
+      </SceneryWebGLBoundary>
     </div>
   );
 };

@@ -1,3 +1,4 @@
+import { SceneryBackdrop } from './SceneryBackdrop';
 import { publicAsset, STUDIO_ENVIRONMENT } from '../config/assets';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
@@ -183,7 +184,6 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     const height = container.clientHeight || 640;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x121417);
     sceneRef.current = scene;
 
     const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);
@@ -193,6 +193,7 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
+        alpha: true,
         antialias: qualityRef.current !== 'power_saver',
         powerPreference: 'high-performance',
       });
@@ -200,6 +201,7 @@ export const ChessBoard3D = memo(function ChessBoard3D({
       webGLUnavailable.current?.();
       return;
     }
+    renderer.setClearColor(0x121417, 0);
     renderer.setSize(width, height);
     const maxDpr =
       qualityRef.current === 'ultra' ? 2 : qualityRef.current === 'high' ? 1.75 : qualityRef.current === 'medium' ? 1.25 : 1;
@@ -1179,8 +1181,9 @@ export const ChessBoard3D = memo(function ChessBoard3D({
   }, [markerData, colorblindMode]);
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#040814]">
-      <div ref={mountRef} className="h-full w-full cursor-pointer" />
+    <div className="relative h-full w-full overflow-hidden bg-[#121417]">
+      <SceneryBackdrop scene={arenaEnv} />
+      <div ref={mountRef} className="relative h-full w-full cursor-pointer" />
 
       {/* 3D Brilliant Impact Frame + Seal */}
       {brilliantImpactFlash && (

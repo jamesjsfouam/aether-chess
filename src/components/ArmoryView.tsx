@@ -1,3 +1,4 @@
+import { SceneryBackdrop, SceneryWebGLBoundary } from './SceneryBackdrop';
 import { STORY_MISSIONS } from '../engine/campaign';
 import { getAbilityBalance } from '../config/balanceConfig';
 import { PieceAnimationController } from './fx/PieceAnimationController';
@@ -215,23 +216,26 @@ export const ArmoryView: React.FC<Props> = ({
 
         {/* Center 3D Studio Viewer */}
         <section className="relative min-w-0 flex-1 bg-[#121417]">
-          <Canvas
-            dpr={1}
-            camera={{ position: [0, 1.4, 4.2], fov: 40 }}
-            gl={{ antialias: true, powerPreference: 'high-performance' }}
-            onCreated={({ gl }) => {
-              gl.toneMappingExposure = 0.88;
-            }}
-          >
-            <Suspense fallback={null}>
-              <ArmoryPedestalScene
-                faction={faction}
-                pieceType={pieceType}
-                pieceColor={pieceColor}
-                vfxPulseId={vfxPulseId}
-              />
-            </Suspense>
-          </Canvas>
+          <SceneryBackdrop scene="studio" />
+          <SceneryWebGLBoundary>
+            <Canvas
+              dpr={1}
+              camera={{ position: [0, 1.4, 4.2], fov: 40 }}
+              gl={{ antialias: true, powerPreference: 'high-performance' }}
+              onCreated={({ gl }) => {
+                gl.toneMappingExposure = 0.88;
+              }}
+            >
+              <Suspense fallback={null}>
+                <ArmoryPedestalScene
+                  faction={faction}
+                  pieceType={pieceType}
+                  pieceColor={pieceColor}
+                  vfxPulseId={vfxPulseId}
+                />
+              </Suspense>
+            </Canvas>
+          </SceneryWebGLBoundary>
 
           {/* Bottom 3 Faction Selector Plates */}
           <div className="pointer-events-auto absolute bottom-5 left-1/2 z-10 flex -translate-x-1/2 gap-2.5">
