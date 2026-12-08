@@ -32,6 +32,7 @@ interface AscensionTowerViewProps {
   run: TowerRunState;
   initialShowPerkDraft?: boolean;
   onSelectPerk?: (nextRun: TowerRunState, perkId: string) => void;
+  onRerollPerks?: (nextRun: TowerRunState) => void;
   onStartFloor: (floor: V6TowerFloorBalance) => void;
   onAbandonRun: () => void;
   onBackToLobby: () => void;
@@ -242,6 +243,7 @@ export const AscensionTowerView: React.FC<AscensionTowerViewProps> = ({
   run,
   initialShowPerkDraft = false,
   onSelectPerk,
+  onRerollPerks,
   onStartFloor,
   onBackToLobby,
 }) => {
@@ -280,6 +282,7 @@ export const AscensionTowerView: React.FC<AscensionTowerViewProps> = ({
     if ((run.activePerks.forja_de_reliquias ?? 0) <= 0 || run.rerollsRemaining <= 0) {
       return;
     }
+    onRerollPerks?.({ ...run, rerollsRemaining: run.rerollsRemaining - 1 });
     setRerollTick((t) => t + 1);
   };
 
@@ -531,7 +534,7 @@ export const AscensionTowerView: React.FC<AscensionTowerViewProps> = ({
           {/* Placa Superior Izquierda del Visor */}
           <div className="pointer-events-none absolute left-6 top-6 z-20 rounded-[2px] border border-[#2A2F3A] bg-[#121417]/95 px-4 py-2.5">
             <div className="font-display text-sm font-bold tracking-wide text-[#F4F1EA] tabular-nums">
-              RACHA ACTUAL +{streakCount}
+              RACHA ACTUAL +{streakCount} · MAESTRÍA {run.masteryPoints ?? 0}
             </div>
             <div className="mt-0.5 font-mono text-[10px] uppercase tracking-widest text-[#94A3B8] tabular-nums">
               ESTRATO {floorCode} / 08 · {FACTION_LABELS[run.faction]}

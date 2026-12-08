@@ -115,6 +115,9 @@ export interface CampaignRunState {
   relics: RelicId[];
   overpoweredSlots: Partial<Record<PieceType, boolean>>;
   pendingRelicDraft: boolean;
+  activePerks?: Record<string, number>;
+  perkRerollsRemaining?: number;
+  masteryPoints?: number;
   selectedNodeKind?: 'standard' | 'elite' | 'sanctuary';
   stats: {
     brilliantMoves: number;

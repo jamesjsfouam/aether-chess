@@ -329,6 +329,19 @@ export class AudioEngine {
     }, durationMs);
   }
 
+  public playCastlingSlide(): void {
+    this.playSfx('move', 0.7, 0.72);
+  }
+
+  public playHeavyStoneLock(): void {
+    this.playSfx('capture', 0.75, 0.57);
+  }
+
+  public playCastle2D(): void {
+    this.playCastlingSlide();
+    window.setTimeout(() => this.playHeavyStoneLock(), 180);
+  }
+
   public playMove(pieceType?: PieceType): void {
     this.playSfx('move', 0.9);
     if (pieceType) {

@@ -2,16 +2,17 @@ import {
   cloneBoard,
   cloneGameState,
   createInitialGameState,
-  executeMove,
+  applyMoveEffects,
+  finishResolvedMove,
   findKing,
   getLegalMovesForSquare,
   inBounds,
   isKingInCheck,
 } from '../engine/chessRules';
-import { coordsToSquare } from '../engine/fen';
 import {
   ENERGY_ECONOMY,
   getCaptureEnergyGain,
+  getAbilityBalance,
   type V6FactionId,
   toV6Faction,
 } from '../config/balanceConfig';
@@ -72,6 +73,8 @@ export interface TacticalTurnContext {
   veloSoberanoUsed: Record<Color, boolean>;
   furiaBastionUsed: Record<Color, boolean>;
   recycledReserve: Record<Color, PieceType[]>;
+  recyclingUsed?: Partial<Record<Color, boolean>>;
+  royalDecreeUsed?: Partial<Record<Color, boolean>>;
   pendingKnightFlank?: { color: Color; square: Coord } | null;
 }
 
@@ -165,6 +168,7 @@ export function applyMatchStartPerksToBoard(
         const piece = next.board[r][c];
         if (!piece || piece.color !== color) continue;
 
+        if (piece.type === 'b' && perks.lente_refractaria) piece.refractingBishop = true;
         if (piece.type === 'p' && pawnShield > 0) {
           piece.shieldCharges = (piece.shieldCharges ?? 0) + pawnShield;
         }
@@ -177,6 +181,7 @@ export function applyMatchStartPerksToBoard(
       }
     }
   }
+  next.tacticalContext = context;
   return next;
 }
 
@@ -188,59 +193,35 @@ export function getBishopMovesWithRefraction(
   from: Coord,
   allowAllyPierce: boolean
 ): LegalMove[] {
-  const piece = state.board[from.row]?.[from.col];
-  if (!piece || piece.type !== 'b') return getLegalMovesForSquare(state, from);
   if (!allowAllyPierce) return getLegalMovesForSquare(state, from);
+  const context = state.tacticalContext ?? createTacticalContext();
+  const activePerks = {
+    ...context.activePerks,
+    [state.turn]: { ...context.activePerks[state.turn], lente_refractaria: 1 },
+  };
+  return getLegalMovesForSquare({ ...state, tacticalContext: { ...context, activePerks } }, from);
+}
 
-  const baseMoves = getLegalMovesForSquare(state, from);
-  const extraMoves: LegalMove[] = [];
-  const dirs = [
-    [-1, -1],
-    [-1, 1],
-    [1, -1],
-    [1, 1],
-  ];
-
-  for (const [dr, dc] of dirs) {
-    let piercedAllies = 0;
-    let r = from.row + dr;
-    let c = from.col + dc;
-    while (inBounds(r, c)) {
-      const occ = state.board[r][c];
-      if (!occ) {
-        if (piercedAllies === 1) {
-          const cand: LegalMove = { from, to: { row: r, col: c } };
-          const sim = cloneGameState(state);
-          sim.board[r][c] = sim.board[from.row][from.col];
-          sim.board[from.row][from.col] = null;
-          if (!isKingInCheck(sim, piece.color)) {
-            extraMoves.push(cand);
-          }
-        }
-      } else if (occ.color === piece.color) {
-        if (piercedAllies === 0) {
-          piercedAllies = 1;
-        } else {
-          break;
-        }
-      } else {
-        if (piercedAllies === 1) {
-          const cand: LegalMove = { from, to: { row: r, col: c } };
-          const sim = cloneGameState(state);
-          sim.board[r][c] = sim.board[from.row][from.col];
-          sim.board[from.row][from.col] = null;
-          if (!isKingInCheck(sim, piece.color)) {
-            extraMoves.push(cand);
-          }
-        }
-        break;
+export function getBishopRefractionCandidates(state: GameState, from: Coord): LegalMove[] {
+  const piece = state.board[from.row][from.col];
+  const moves: LegalMove[] = [];
+  for (const [dr, dc] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+    let pierced = false;
+    for (let row = from.row + dr, col = from.col + dc; inBounds(row, col); row += dr, col += dc) {
+      const target = state.board[row][col];
+      if (state.hazards.some((hazard) =>
+        hazard.row === row && hazard.col === col && (hazard.kind === 'energy_wall' || hazard.kind === 'fire')
+      )) break;
+      if (target?.color === piece?.color && target) {
+        if (pierced) break;
+        pierced = true;
+        continue;
       }
-      r += dr;
-      c += dc;
+      if (pierced && target?.type !== 'k') moves.push({ from, to: { row, col } });
+      if (target) break;
     }
   }
-
-  return [...baseMoves, ...extraMoves];
+  return moves;
 }
 
 function addEnergy(
@@ -270,6 +251,7 @@ export function resolveTurnPipeline(
 ): ResolveTurnResult {
   const events: PipelineEvent[] = [];
   const nextContext: TacticalTurnContext = {
+    ...context,
     activePerks: { w: { ...context.activePerks.w }, b: { ...context.activePerks.b } },
     energy: { ...context.energy },
     turnCount: context.turnCount,
@@ -345,91 +327,27 @@ export function resolveTurnPipeline(
     };
   }
 
-  // STAGE 2: on_before_capture (Functional Shield Interception for BOTH sides)
-  const targetPiece = state.board[matchedMove.to.row]?.[matchedMove.to.col];
-  if (targetPiece && targetPiece.color === enemyColor && (targetPiece.shieldCharges ?? 0) > 0) {
-    const simBounce = cloneGameState(state);
-    const simTarget = simBounce.board[matchedMove.to.row][matchedMove.to.col]!;
-    const simAttacker = simBounce.board[matchedMove.from.row][matchedMove.from.col]!;
-    simTarget.shieldCharges = Math.max(0, (simTarget.shieldCharges ?? 1) - 1);
-    simAttacker.hasMoved = true;
+  const captureSquare = matchedMove.isEnPassant
+    ? { row: matchedMove.from.row, col: matchedMove.to.col }
+    : matchedMove.to;
+  const nextState = applyMoveEffects(state, matchedMove);
+  if (matchedMove.tacticalAction && nextState.tacticalContext) {
+    nextContext.royalDecreeUsed = nextState.tacticalContext.royalDecreeUsed;
+    nextContext.energy = { ...nextState.tacticalContext.energy };
+    nextContext.recycledReserve[moverColor] = [...nextState.tacticalContext.recycledReserve[moverColor]];
+  }
+  nextState.tacticalContext = nextContext;
+  const shieldBlocked = nextState.lastEvent?.type === 'shield_bounce';
+  const targetPiece = shieldBlocked || matchedMove.tacticalAction
+    ? null : state.board[captureSquare.row][captureSquare.col];
 
-    // Check-legality guard: if attacker was in check and bouncing leaves king in check, move is illegal
-    if (isKingInCheck(simBounce, moverColor)) {
-      const reason = 'Movimiento ilegal: el rebote contra Escudo deja al Rey en jaque.';
-      return {
-        accepted: false,
-        reason,
-        hudMessage: reason,
-        shieldBlocked: false,
-        state,
-        context,
-        events,
-      };
-    }
-
-    const notation = `${coordsToSquare(matchedMove.from)}×${coordsToSquare(matchedMove.to)} [ESCUDO]`;
-    simBounce.turn = enemyColor;
-    if (moverColor === 'b') {
-      simBounce.fullmoveNumber += 1;
-    }
-    simBounce.enPassantTarget = null;
-    simBounce.lastMove = { from: matchedMove.from, to: matchedMove.to };
-    simBounce.lastEvent = {
-      id: `shield_${Date.now()}`,
-      type: 'shield_bounce',
-      faction: targetPiece.faction,
-      from: matchedMove.from,
-      to: matchedMove.to,
-    };
-    simBounce.moveHistory.push({
-      id: `mv_shield_${simBounce.moveHistory.length + 1}`,
-      turnNumber: state.fullmoveNumber,
-      color: moverColor,
-      notation,
-      pieceType: originPiece.type,
-      from: matchedMove.from,
-      to: matchedMove.to,
-      kind: 'shield_bounce',
-      faction: originPiece.faction,
-      details: `Escudo absorbió la captura (${simTarget.shieldCharges} carga(s) restante(s)).`,
-    });
-
+  if (shieldBlocked) {
     events.push({
       type: 'on_shield_blocked',
       square: matchedMove.from,
       targetSquare: matchedMove.to,
-      message: `${notation} · Cúpula absorbió el impacto`,
+      message: 'La cúpula absorbió el impacto.',
     });
-
-    // Advance turn-end ticks & energy for completed turn
-    addEnergy(nextContext, moverColor, ENERGY_ECONOMY.perTurnCompleted);
-    applyTurnEndTickToBoard(simBounce, nextContext, moverColor, events);
-
-    return {
-      accepted: true,
-      notation,
-      shieldBlocked: true,
-      state: simBounce,
-      context: nextContext,
-      events,
-    };
-  }
-
-  // STAGE 3 & 4: Execute legal move + Check Validation + Energy & Post-Move Perks
-  let nextState: GameState;
-  if (hasRefractLens && !getLegalMovesForSquare(state, move.from).some((m) => m.to.row === matchedMove.to.row && m.to.col === matchedMove.to.col)) {
-    // Piercing diagonal move through 1 ally
-    nextState = cloneGameState(state);
-    const moving = nextState.board[matchedMove.from.row][matchedMove.from.col]!;
-    moving.hasMoved = true;
-    nextState.board[matchedMove.to.row][matchedMove.to.col] = moving;
-    nextState.board[matchedMove.from.row][matchedMove.from.col] = null;
-    nextState.turn = enemyColor;
-    if (moverColor === 'b') nextState.fullmoveNumber += 1;
-    nextState.lastMove = { from: matchedMove.from, to: matchedMove.to };
-  } else {
-    nextState = executeMove(state, matchedMove);
   }
 
   // Check if opponent's King received check and has velo_soberano 1/1
@@ -454,7 +372,7 @@ export function resolveTurnPipeline(
   }
 
   // Energy generation
-  let gainedEnergy = ENERGY_ECONOMY.perTurnCompleted;
+  let gainedEnergy = 0;
   if (targetPiece) {
     gainedEnergy += getCaptureEnergyGain(targetPiece.type);
     gainedEnergy += getPerkEffectiveValue(
@@ -466,16 +384,18 @@ export function resolveTurnPipeline(
     // Protocolo de reciclaje (first captured piece goes to reserve)
     if (
       (enemyPerks.protocolo_de_reciclaje ?? 0) > 0 &&
+      !nextContext.recyclingUsed?.[enemyColor] &&
       nextContext.recycledReserve[enemyColor].length === 0 &&
       targetPiece.type !== 'k'
     ) {
+      nextContext.recyclingUsed = { ...nextContext.recyclingUsed, [enemyColor]: true };
       nextContext.recycledReserve[enemyColor].push(targetPiece.type);
       events.push({
         type: 'on_perk_triggered',
         message: `Protocolo de Reciclaje guardó ${targetPiece.type.toUpperCase()} en reserva.`,
       });
     }
-  } else {
+  } else if (!state.pendingBonusMove) {
     nextContext.turnsWithoutLoss[enemyColor] += 1;
   }
 
@@ -532,6 +452,11 @@ export function resolveTurnPipeline(
   // Perk: flanqueo_relampago (Knight capture grants optional orthogonal step)
   if (originPiece.type === 'n' && targetPiece && (moverPerks.flanqueo_relampago ?? 0) > 0) {
     nextContext.pendingKnightFlank = { color: moverColor, square: matchedMove.to };
+    nextState.pendingBonusMove ??= { from: matchedMove.to, kind: 'templar_step' };
+    if (!getLegalMovesForSquare(nextState, matchedMove.to).length) {
+      nextState.pendingBonusMove = null;
+      nextContext.pendingKnightFlank = null;
+    }
     events.push({
       type: 'on_perk_triggered',
       square: matchedMove.to,
@@ -539,22 +464,8 @@ export function resolveTurnPipeline(
     });
   }
 
-  // Perk: impacto_sismico (Knight stuns adjacent enemy pawns)
-  if (originPiece.type === 'n' && (moverPerks.impacto_sismico ?? 0) > 0) {
-    let remainingStuns = getPerkEffectiveValue('impacto_sismico', moverPerks.impacto_sismico);
-    for (let dr = -1; dr <= 1 && remainingStuns > 0; dr++) {
-      for (let dc = -1; dc <= 1 && remainingStuns > 0; dc++) {
-        if (dr === 0 && dc === 0) continue;
-        const rr = matchedMove.to.row + dr;
-        const cc = matchedMove.to.col + dc;
-        if (!inBounds(rr, cc)) continue;
-        const adj = nextState.board[rr][cc];
-        if (adj && adj.color === enemyColor && adj.type === 'p') {
-          adj.frozenTurns = Math.max(adj.frozenTurns ?? 0, 1);
-          remainingStuns -= 1;
-        }
-      }
-    }
+  if (originPiece.type === 'n' && !shieldBlocked && !state.pendingBonusMove) {
+    applySeismicImpact(nextState, moverColor, matchedMove.to);
   }
 
   // Perk: vanguardia_blindada (Turn 1 first moved piece receives 1 shield)
@@ -580,6 +491,7 @@ export function resolveTurnPipeline(
     });
   }
 
+  if (!nextState.pendingBonusMove) gainedEnergy += ENERGY_ECONOMY.perTurnCompleted;
   addEnergy(nextContext, moverColor, gainedEnergy);
   events.push({
     type: 'on_energy_gained',
@@ -587,22 +499,88 @@ export function resolveTurnPipeline(
   });
 
   // STAGE 5: on_turn_end
-  applyTurnEndTickToBoard(nextState, nextContext, moverColor, events);
+  if (!nextState.pendingBonusMove) applyTurnEndTickToBoard(nextState, nextContext, moverColor, events);
+  const result = finishResolvedMove(state, nextState, matchedMove);
 
   // STAGE 6: on_match_status_check
   events.push({
     type: 'on_match_status_check',
-    message: `Estado: ${nextState.status}`,
+    message: `Estado: ${result.status}`,
   });
 
   return {
     accepted: true,
     notation: nextState.moveHistory[nextState.moveHistory.length - 1]?.notation,
-    shieldBlocked: false,
-    state: nextState,
+    shieldBlocked,
+    state: result,
     context: nextContext,
     events,
   };
+}
+
+export function getTacticalAbilityCost(context: TacticalTurnContext, piece: Piece): number {
+  const perks = context.activePerks[piece.color];
+  const crownDiscount = piece.type === 'q' && perks.corona_de_singularidad ? 1 : 0;
+  const openingDiscount = context.turnCount <= 8 && perks.eco_de_apertura ? 1 : 0;
+  return Math.max(1, getAbilityBalance(piece.faction, piece.type).energyCost - crownDiscount - openingDiscount);
+}
+
+export function applyTacticalStun(state: GameState, square: Coord): boolean {
+  const piece = state.board[square.row]?.[square.col];
+  if (!piece) return false;
+  if (!piece.commandStunGuardUsed && state.tacticalContext?.activePerks[piece.color].presencia_de_mando) {
+    const king = findKing(state.board, piece.color);
+    if (king && Math.max(Math.abs(king.row - square.row), Math.abs(king.col - square.col)) === 1) {
+      piece.commandStunGuardUsed = true;
+      return false;
+    }
+  }
+  piece.frozenTurns = Math.max(piece.frozenTurns ?? 0, 1);
+  return true;
+}
+
+function applySeismicImpact(state: GameState, color: Color, square: Coord): void {
+  const context = state.tacticalContext;
+  if (!context) return;
+  let remaining = getPerkEffectiveValue('impacto_sismico', context.activePerks[color].impacto_sismico ?? 0);
+  for (let row = square.row - 1; row <= square.row + 1 && remaining > 0; row++) {
+    for (let col = square.col - 1; col <= square.col + 1 && remaining > 0; col++) {
+      const enemy = state.board[row]?.[col];
+      if (enemy?.type !== 'p' || enemy.color === color) continue;
+      applyTacticalStun(state, { row, col });
+      remaining -= 1;
+    }
+  }
+}
+
+export function completeTacticalTurn(state: GameState, color: Color, ability?: { piece: Piece; target: Coord }): void {
+  const previous = state.tacticalContext;
+  if (!previous) return;
+  const context = {
+    ...previous,
+    energy: { ...previous.energy },
+    furiaBastionUsed: { ...previous.furiaBastionUsed },
+    pendingKnightFlank: null,
+  };
+  state.tacticalContext = context;
+  if (ability) {
+    const { piece, target } = ability;
+    const perks = context.activePerks[color];
+    addEnergy(context, color, -getTacticalAbilityCost(previous, piece));
+    const caster = state.board.flat().find((unit) => unit?.id === piece.id);
+    if (caster && caster.cooldown > 0) {
+      const bishopDiscount = piece.type === 'b'
+        ? getPerkEffectiveValue('resonancia_diagonal', perks.resonancia_diagonal ?? 0)
+        : 0;
+      const ascensionDiscount = Math.floor((perks.catalizador_de_ascension ?? 0) / 2);
+      caster.cooldown = Math.max(1, caster.cooldown - bishopDiscount - ascensionDiscount);
+    }
+    if (piece.type === 'n' && state.board[target.row][target.col]?.id === piece.id) {
+      applySeismicImpact(state, color, target);
+    }
+  }
+  addEnergy(context, color, ENERGY_ECONOMY.perTurnCompleted);
+  applyTurnEndTickToBoard(state, context, color, []);
 }
 
 function applyTurnEndTickToBoard(
@@ -613,6 +591,20 @@ function applyTurnEndTickToBoard(
 ): void {
   context.turnCount += 1;
   const perks = context.activePerks[completedColor];
+  const completedTurns = Math.floor((context.turnCount - 1 + (completedColor === 'w' ? 1 : 0)) / 2);
+  if (perks.presencia_de_mando && completedTurns % 4 === 0) {
+    const king = findKing(state.board, completedColor);
+    if (king) {
+      for (const [row, rank] of state.board.entries()) {
+        for (const [col, piece] of rank.entries()) {
+          if (piece?.color !== completedColor || piece.type === 'k') continue;
+          if (Math.max(Math.abs(row - king.row), Math.abs(col - king.col)) !== 1) continue;
+          piece.shieldCharges = Math.min(3, (piece.shieldCharges ?? 0) +
+            getPerkEffectiveValue('presencia_de_mando', perks.presencia_de_mando));
+        }
+      }
+    }
+  }
 
   // Cooldown & stun ticks for the side that just completed its turn
   const rooks: Coord[] = [];
@@ -624,10 +616,7 @@ function applyTurnEndTickToBoard(
       const p = state.board[r][c];
       if (!p || p.color !== completedColor) continue;
       aliveCount += 1;
-      if (p.cooldown > 0) p.cooldown = Math.max(0, p.cooldown - 1);
-      if (p.frozenTurns && p.frozenTurns > 0) {
-        p.frozenTurns = Math.max(0, p.frozenTurns - 1);
-      }
+      if (completedColor === 'w' && p.frozenTurns) p.frozenTurns -= 1;
       if (p.type === 'r') rooks.push({ row: r, col: c });
       if (p.type !== 'k') {
         const adv = completedColor === 'w' ? 7 - r : r;
@@ -639,7 +628,7 @@ function applyTurnEndTickToBoard(
   }
 
   // Perk: linea_de_fuego (2 connected rooks regenerate 1 shield every 6 turns)
-  if ((perks.linea_de_fuego ?? 0) > 0 && rooks.length >= 2 && context.turnCount % 6 === 0) {
+  if ((perks.linea_de_fuego ?? 0) > 0 && rooks.length >= 2 && completedTurns % 6 === 0) {
     const [r1, r2] = rooks;
     const sameRow = r1.row === r2.row;
     const sameCol = r1.col === r2.col;

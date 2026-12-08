@@ -22,8 +22,10 @@ import { PromotionModal } from './components/PromotionModal';
 import { RelicDraftModal } from './components/RelicDraftModal';
 import { SettingsModal } from './components/SettingsModal';
 import { AscensionTowerView } from './components/AscensionTowerView';
-import { toV6Faction } from './config/balanceConfig';
-import type { TowerRunState } from './game/perksEngine';
+import { mapDifficultyIdToTier, toV6Faction } from './config/balanceConfig';
+import { createDefaultSurvivingRoster, getPerkEffectiveValue, type TowerRunState } from './game/perksEngine';
+import { applyMatchStartPerksToBoard, createTacticalContext } from './game/chessEngine';
+import { evaluatePosition, findBestAIMove } from './game/aiEngine';
 import { VSScreen } from './components/VSScreen';
 import { CheckmateOverlay } from './components/fx/CheckmateOverlay';
 import { CheckmateExecutionPlayer } from './components/fx/CheckmateExecutionPlayer';
@@ -39,6 +41,7 @@ import {
   getAbilityTargets,
   getAllLegalMoves,
   getLegalMovesForSquare,
+  projectSearchMove,
   getLowestAttackerValue,
   getMindControlDestinations,
   getPinAttackers,
@@ -401,9 +404,16 @@ export function App() {
       setGamePhase(isGameOver ? 'post_game' : 'playing');
       return;
     }
+    if (gameState.status === 'checkmate') {
+      soundEngine.playCheckmate(
+        gameState.winner === 'w',
+        gameState.checkmateMeta?.faction ?? 'future',
+        gameState.checkmateMeta?.overpowered ?? false
+      );
+    }
     setGamePhase('post_game');
     setCheckmateModalReady(true);
-  }, [previewCinematic, isGameOver]);
+  }, [previewCinematic, isGameOver, gameState.status, gameState.winner, gameState.checkmateMeta]);
 
   // Record Campaign floor completion / defeat stats once per match session
   useEffect(() => {
@@ -418,6 +428,10 @@ export function App() {
     const nextRun: CampaignRunState = {
       ...campaignRun,
       clearedFloors: cleared,
+      masteryPoints: (campaignRun.masteryPoints ?? 100 * campaignRun.clearedFloors.length) +
+        (won && !campaignRun.clearedFloors.includes(campaignRun.currentFloor)
+          ? 100 + getPerkEffectiveValue('catalizador_de_ascension', campaignRun.activePerks?.catalizador_de_ascension ?? 0)
+          : 0),
       pendingRelicDraft: won && campaignRun.currentFloor < TOWER_FLOOR_COUNT,
       stats: {
         brilliantMoves: campaignRun.stats.brilliantMoves + gameState.stats.brilliantMoves,
@@ -604,17 +618,18 @@ export function App() {
 
   const triggerEventAudioAndShake = useCallback((state: GameState) => {
     const ev = state.lastEvent?.type === 'boss_phase2' ? state.lastEvent : state.actionEvent ?? state.lastEvent;
-    if (state.status === 'checkmate') {
-      soundEngine.playCheckmate(
-        state.winner === 'w',
-        state.checkmateMeta?.faction ?? 'future',
-        state.checkmateMeta?.overpowered ?? false
-      );
+    if (ev?.type === 'shield_bounce') {
+      soundEngine.playAbility('shield_bounce');
+      setShakeTrigger((s) => s + 1);
+      if (ev.to) triggerComicPop(ev.to, 'REBOTA', '#06b6d4');
       return;
     }
-    if (state.status === 'check') {
-      soundEngine.playCheck();
+    if (state.moveHistory.at(-1)?.kind === 'castle') {
+      if (viewMode === '2d') soundEngine.playCastle2D();
+      return;
     }
+    if (state.status === 'checkmate') return;
+    if (state.status === 'check') soundEngine.playCheck();
     if (!ev) {
       soundEngine.playMove();
       return;
@@ -625,11 +640,11 @@ export function App() {
     } else if (ev.type === 'laser_lock') {
       soundEngine.playLaserLock();
 
-      if (ev.to) triggerComicPop(ev.to, 'MIRA LÃSER', '#22d3ee');
+      if (ev.to) triggerComicPop(ev.to, 'MIRA LÁSER', '#22d3ee');
     } else if (ev.type === 'orbital_laser' || ev.type === 'laser_fire' || ev.type === 'prism_refract') {
       soundEngine.playLaserFire();
 
-      if (ev.to) triggerComicPop(ev.to, 'LÃSER ORBITAL', '#06b6d4');
+      if (ev.to) triggerComicPop(ev.to, 'LÁSER ORBITAL', '#06b6d4');
     } else if (ev.type === 'warp_jump') {
       soundEngine.playAbility('warp_jump');
 
@@ -654,11 +669,6 @@ export function App() {
       soundEngine.playAbility('call_to_arms');
 
       if (ev.to) triggerComicPop(ev.to, 'SIN CUARTEL', '#f97316');
-    } else if (ev.type === 'shield_bounce') {
-      soundEngine.playAbility('shield_bounce');
-
-      setShakeTrigger((s) => s + 1);
-      if (ev.to) triggerComicPop(ev.to, 'REBOTA', '#06b6d4');
     } else if (ev.type === 'spore_egg_major_hatch') {
       soundEngine.playMajorMutation();
 
@@ -687,7 +697,7 @@ export function App() {
     } else {
       soundEngine.playMove();
     }
-  }, [triggerComicPop]);
+  }, [triggerComicPop, viewMode]);
 
   const runStockfishTurn = useCallback(
     async (
@@ -725,7 +735,7 @@ export function App() {
         setPhase('FEN_SERIALIZATION');
         const serialized = validateAndSerializeTurnFEN(stateAfterWhite);
         if (!serialized.valid) {
-          setStockfishError(serialized.reason ?? 'FEN invÃ¡lido para Stockfish.');
+          setStockfishError(serialized.reason ?? 'FEN inválido para Stockfish.');
           console.warn('[TurnStateMachine] Blocked Stockfish call:', serialized.reason);
           return;
         }
@@ -754,9 +764,14 @@ export function App() {
           move.to.row === returnedMove.to.row && move.to.col === returnedMove.to.col &&
           move.promotion === returnedMove.promotion
         );
+        const fallback = !chosen && stateAfterWhite.tacticalContext
+          ? findBestAIMove(stateAfterWhite, mapDifficultyIdToTier(difficulty))
+          : null;
         const result = response && chosen ? { ...response, bestMove: chosen } : {
-          bestMove: blackLegal[0], bestUci: null, evalCp: prevCp, mateIn: null,
-          depth: 0, nodes: 0, nps: 0, elapsedMs: 0, tacticalNote: null,
+          bestMove: fallback?.move ?? blackLegal[0], bestUci: null,
+          evalCp: fallback ? -fallback.scoreCp : prevCp, mateIn: null,
+          depth: fallback?.profile.depth ?? 0, nodes: fallback?.evaluatedNodes ?? 0,
+          nps: 0, elapsedMs: 0, tacticalNote: null,
         };
 
         setSfLatencyMs(result.elapsedMs);
@@ -917,7 +932,7 @@ export function App() {
         }
       }
     },
-    [difficulty, timeControl, triggerEventAudioAndShake, setPhase]
+    [difficulty, timeControl, settings.animationSpeed, triggerComicPop, triggerEventAudioAndShake, setPhase]
   );
 
   const startCampaignFloor = (runToPlay: CampaignRunState) => {
@@ -948,7 +963,10 @@ export function App() {
     setCheckmateModalReady(false);
 
     const tcCfg = TIME_CONTROLS[timeControl];
-    setWhiteClockMs(tcCfg.initialMs);
+    const clockBonusMs = 1000 * getPerkEffectiveValue(
+      'cronometro_de_precision', runToPlay.activePerks?.cronometro_de_precision ?? 0
+    );
+    setWhiteClockMs(tcCfg.initialMs === null ? null : tcCfg.initialMs + clockBonusMs);
     setBlackClockMs(
       tcCfg.initialMs !== null
         ? tcCfg.initialMs + (floorDef.isBossOverpowered ? 120_000 : 0)
@@ -969,7 +987,7 @@ export function App() {
         isBossOverpowered: floorDef.isBossOverpowered,
       }
     );
-    setGameState(fresh);
+    setGameState(applyMatchStartPerksToBoard(fresh, createTacticalContext(runToPlay.activePerks)));
     setViewPlyIndex(null);
     setSelectedSquare(null);
     setInspectedSquare(null);
@@ -1169,7 +1187,21 @@ export function App() {
       return [];
     }
     return getLegalMovesForSquare(gameState, selectedSquare);
-  }, [gameState, selectedSquare, isTargetingAbility, isViewingHistory, opponentMode]);
+  }, [gameState, selectedSquare, isTargetingAbility, isViewingHistory]);
+
+  const strategistEye = useMemo(() => {
+    if (!gameState.tacticalContext?.activePerks.w.ojo_del_estratega || isViewingHistory) return null;
+    const options = { recognizesShields: true };
+    const score = evaluatePosition(gameState, 'w', options);
+    const risks = legalMoves.filter((move) => {
+      const next = projectSearchMove(gameState, move);
+      const opposing = getAllLegalMoves(next, 'b');
+      return opposing.some((reply) => (reply.isEnPassant || next.board[reply.to.row][reply.to.col]?.color === 'w') &&
+        evaluatePosition(projectSearchMove({ ...next, turn: 'b' }, reply), 'w', options) < score - 250
+      );
+    }).length;
+    return { score, risks };
+  }, [gameState, isViewingHistory, legalMoves]);
 
   const abilityTargets = useMemo(() => {
     if (!isTargetingAbility || !inspectedSquare || gameState.turn !== 'w' || isViewingHistory) {
@@ -1199,20 +1231,17 @@ export function App() {
 
   const applyWhiteIncrement = () => {
     const tc = TIME_CONTROLS[timeControl];
-    if (tc.incrementMs > 0) {
-      setWhiteClockMs((c) => (c !== null ? c + tc.incrementMs : null));
-    }
+    const stacks = gameState.tacticalContext?.activePerks.w.cronometro_de_precision ?? 0;
+    const incrementMs = tc.incrementMs + 2000 * stacks;
+    if (incrementMs > 0) setWhiteClockMs((c) => c === null ? null : c + incrementMs);
   };
 
   const commitWhiteMove = (move: LegalMove) => {
     const movingPiece = gameState.board[move.from.row][move.from.col];
     const targetPiece = gameState.board[move.to.row][move.to.col];
-    const capturedPieceType: PieceType | null = targetPiece
-      ? targetPiece.type
-      : move.isEnPassant
-      ? 'p'
-      : null;
-    const isAbilityMove = Boolean(move.isChronoStep || move.isShapeshift || move.isRefract || move.isHeroicCharge);
+    const capturedPieceType: PieceType | null = move.tacticalAction ? null
+      : targetPiece?.type ?? (move.isEnPassant ? 'p' : null);
+    const isAbilityMove = Boolean(move.tacticalAction || move.isChronoStep || move.isShapeshift || move.isRefract || move.isHeroicCharge);
     const nextState = executeMove(gameState, move);
     if (nextState === gameState) return;
     const lowestAttackerValue = getLowestAttackerValue(
@@ -1223,7 +1252,7 @@ export function App() {
       nextState.hazards
     );
 
-    applyWhiteIncrement();
+    if (!nextState.pendingBonusMove) applyWhiteIncrement();
     setViewPlyIndex(null);
     setSelectedSquare(null);
     setInspectedSquare(move.to);
@@ -1619,20 +1648,10 @@ export function App() {
       currentFloor: Math.min(8, Math.max(1, campaignRun.currentFloor)) as TowerRunState['currentFloor'],
       clearedFloors: campaignRun.clearedFloors,
       faction: toV6Faction(primaryFaction),
-      activePerks: {
-        egida_vanguardia: 1,
-        bastion_mamposteria: 2,
-        inercia_tactica: 2,
-      },
-      survivingRoster: {
-        pawn: 5,
-        knight: 1,
-        bishop: 2,
-        rook: 2,
-        queen: 1,
-        king: 1,
-      },
-      rerollsRemaining: 1,
+      activePerks: campaignRun.activePerks ?? {},
+      survivingRoster: createDefaultSurvivingRoster(),
+      rerollsRemaining: campaignRun.perkRerollsRemaining ?? 0,
+      masteryPoints: campaignRun.masteryPoints ?? 100 * campaignRun.clearedFloors.length,
     };
     return (
       <AscensionTowerView
@@ -1641,6 +1660,20 @@ export function App() {
           typeof window !== 'undefined' &&
           new URLSearchParams(window.location.search).get('qaPerks') === '1'
         }
+        onSelectPerk={(run) => {
+          const nextRun = {
+            ...campaignRun,
+            activePerks: run.activePerks,
+            perkRerollsRemaining: run.rerollsRemaining,
+          };
+          saveCampaignRun(nextRun);
+          setCampaignRun(nextRun);
+        }}
+        onRerollPerks={(run) => {
+          const nextRun = { ...campaignRun, perkRerollsRemaining: run.rerollsRemaining };
+          saveCampaignRun(nextRun);
+          setCampaignRun(nextRun);
+        }}
         onStartFloor={() => startCampaignFloor(campaignRun)}
         onAbandonRun={() => {
           clearCampaignRun();
@@ -1787,7 +1820,7 @@ export function App() {
               storyMission ? storyMission.enemy
                 : opponentMode === 'campaign' && campaignRun
                 ? `Torre Piso ${campaignRun.currentFloor} \u00B7 ${
-                    TOWER_FLOORS[campaignRun.currentFloor - 1]?.bossName ?? 'GuardiÃ¡n'
+                    TOWER_FLOORS[campaignRun.currentFloor - 1]?.bossName ?? 'Guardián'
                   }`
                 : gameMode === 'overpowered'
                 ? `AetherEngine IA \u00B7 ${BOSS_TIERS[bossLevel].shortLabel}`
@@ -1803,7 +1836,11 @@ export function App() {
             playerName={`Jugador \u00B7 ${
               deck.mode === 'mixed' ? 'Mazo Mixto' : FACTIONS[deck.mode].name
             }`}
-            playerSubtitle={TIME_CONTROLS[timeControl].category}
+            playerSubtitle={gameState.tacticalContext
+              ? `Energía ${gameState.tacticalContext.energy.w}${strategistEye
+                ? ` · Eval. ${(strategistEye.score / 100).toFixed(2)}${strategistEye.risks ? ` · Jugadas de riesgo: ${strategistEye.risks}` : ''}`
+                : ''}`
+              : TIME_CONTROLS[timeControl].category}
             playerClockMs={whiteClockMs}
             playerActive={!isGameOver && gameState.turn === 'w'}
             playerFaction={primaryFaction}
@@ -1818,12 +1855,16 @@ export function App() {
             pendingBonusLabel={
               gameState.pendingBonusMove
                 ? gameState.pendingBonusMove.kind === 'templar_step'
-                  ? 'Paso Templario disponible (1 casilla ortogonal)'
+                  ? gameState.tacticalContext?.pendingKnightFlank
+                    ? 'Flanqueo Relámpago disponible (1 casilla ortogonal)'
+                    : 'Paso Templario disponible (1 casilla ortogonal)'
                   : 'Carga Imparable: ejecuta segunda captura en L'
                 : null
             }
             onSkipBonusMove={() => {
               const next = skipBonusMove(gameState);
+              if (next === gameState) return;
+              applyWhiteIncrement();
               setSelectedSquare(null);
               setGameState(next);
               runStockfishTurn(next);
@@ -1919,7 +1960,7 @@ export function App() {
           <div className="rounded-lg border border-rose-500/45 bg-slate-950/90 px-4 py-2 shadow-[0_0_24px_rgba(244,63,94,0.3)]">
             <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-[0.2em] text-rose-300">
               <span>EL ARQUITECTO SUPREMO — FASE II: SOBRECARGA</span>
-              <span className="text-amber-300">AURA CARMESÃ ACTIVA</span>
+              <span className="text-amber-300">AURA CARMESÍ ACTIVA</span>
             </div>
             <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-900">
               <div className="h-full w-full bg-gradient-to-r from-rose-600 via-red-500 to-amber-400" />

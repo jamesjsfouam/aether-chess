@@ -1,3 +1,4 @@
+import type { TacticalTurnContext } from '../game/chessEngine';
 export type Color = 'w' | 'b';
 
 export type PieceType = 'p' | 'n' | 'b' | 'r' | 'q' | 'k';
@@ -146,6 +147,8 @@ export interface Piece {
   shieldCharges?: number;
   blessedTurns?: number;
   frozenTurns?: number;
+  refractingBishop?: boolean;
+  commandStunGuardUsed?: boolean;
   stationaryTurns?: number;
   shapeshiftActive?: boolean;
   refractActive?: boolean;
@@ -292,6 +295,7 @@ export interface RewindSnapshot {
 }
 
 export interface GameState {
+  tacticalContext?: TacticalTurnContext;
   gameMode: GameMode;
   bossLevel?: BossLevel;
   bossPhase: 1 | 2;
@@ -333,6 +337,7 @@ export interface CampaignMatchConfig {
 }
 
 export interface LegalMove {
+  tacticalAction?: 'royal_decree' | 'redeploy_reserve';
   from: Coord;
   to: Coord;
   promotion?: PieceType;

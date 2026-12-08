@@ -31,6 +31,12 @@ try {
     createV6InitialMatchState,
     createTacticalContext,
     resolveTurnPipeline,
+    applyMatchStartPerksToBoard,
+    getPerkEffectiveValue,
+    ENERGY_ECONOMY,
+    getCaptureEnergyGain,
+    getTacticalAbilityCost,
+    applyTacticalStun,
     createInitialTowerRunState,
     applyPerkSelection,
     rollPerkChoices,
@@ -194,7 +200,130 @@ try {
     console.log('PASS TEST 5: Equilibrio de 18 habilidades, 24 perks e IA consciente de escudos (+160 cp).');
   }
 
-  console.log('ALL_5_ENGINE_AND_BALANCE_TESTS_PASSED');
+  const { executeMove, getAllLegalMoves, skipBonusMove } = await vite.ssrLoadModule(
+    path.join(ROOT, 'src/engine/chessRules.ts')
+  );
+  const play = (state, fromRow, fromCol, toRow, toCol) => {
+    const next = executeMove(state, {
+      from: { row: fromRow, col: fromCol },
+      to: { row: toRow, col: toCol },
+    });
+    assert.ok(next !== state, `Jugada rechazada: ${fromRow},${fromCol} → ${toRow},${toCol}`);
+    return next;
+  };
+  const position = (perks, pieces, blackPerks = {}) => {
+    const state = createV6InitialMatchState('future');
+    state.board = Array.from({ length: 8 }, () => Array(8).fill(null));
+    for (const [color, type, row, col] of [['w', 'k', 7, 4], ['b', 'k', 0, 4], ...pieces]) {
+      state.board[row][col] = { id: `${row},${col}`, color, type, faction: 'classic', cooldown: 0, hasMoved: false };
+    }
+    return applyMatchStartPerksToBoard(state, createTacticalContext(perks, blackPerks));
+  };
+
+  for (const perk of PERKS_CATALOG) {
+    let run = createInitialTowerRunState('horizonte', perk.id);
+    assert.equal(getPerkEffectiveValue(perk.id, 0), 0, perk.id);
+    for (let stack = 1; stack <= perk.maxStacks; stack++) {
+      run = applyPerkSelection(run, perk.id);
+      assert.equal(run.activePerks[perk.id], stack, perk.id);
+      assert.equal(getPerkEffectiveValue(perk.id, stack), perk.baseValue + (stack - 1) * perk.stepValue, perk.id);
+    }
+    assert.equal(applyPerkSelection(run, perk.id), run, perk.id);
+  }
+
+  {
+    const state = position({ lente_refractaria: 1, tactica_de_desgaste: 1 }, [
+      ['w', 'b', 6, 0], ['w', 'p', 5, 1],
+    ], { velo_soberano: 1 });
+    const next = play(state, 6, 0, 2, 4);
+    assert.equal(next.board[2][4]?.type, 'b');
+    assert.equal(next.board[5][1]?.type, 'p');
+    assert.equal(next.turn, 'b');
+    assert.equal(next.moveHistory.length, 1);
+    assert.equal(next.boardHistory.length, state.boardHistory.length + 1);
+    const checking = position({ tactica_de_desgaste: 1 }, [['w', 'r', 3, 0]], { velo_soberano: 1 });
+    const check = play(checking, 3, 0, 3, 4);
+    assert.equal(check.status, 'check');
+    assert.equal(check.tacticalContext.energy.b, Math.max(0,
+      checking.tacticalContext.energy.b - getPerkEffectiveValue('tactica_de_desgaste', 1)));
+    assert.equal(check.tacticalContext.veloSoberanoUsed.b, true);
+  }
+
+  {
+    const state = position({ flanqueo_relampago: 1, impacto_sismico: 1 }, [
+      ['w', 'n', 5, 5], ['b', 'p', 3, 6], ['b', 'p', 2, 5],
+    ]);
+    const afterCapture = play(state, 5, 5, 3, 6);
+    assert.equal(afterCapture.turn, 'w');
+    assert.equal(afterCapture.board[2][5].frozenTurns, 1);
+    assert.equal(afterCapture.tacticalContext.energy.w,
+      state.tacticalContext.energy.w + getCaptureEnergyGain('p'));
+    for (const next of [play(afterCapture, 3, 6, 3, 7), skipBonusMove(afterCapture)]) {
+      assert.equal(next.turn, 'b');
+      assert.equal(next.pendingBonusMove, null);
+      assert.equal(next.tacticalContext.pendingKnightFlank, null);
+      assert.equal(next.tacticalContext.energy.w,
+        afterCapture.tacticalContext.energy.w + ENERGY_ECONOMY.perTurnCompleted);
+      assert.equal(getAllLegalMoves(next, 'b').some((move) => move.from.row === 2 && move.from.col === 5), false);
+    }
+  }
+
+  {
+    const state = position({ marcha_forzada: 1 }, [['w', 'p', 4, 1]]);
+    const next = play(state, 4, 1, 3, 1);
+    assert.equal(next.tacticalContext.energy.w,
+      state.tacticalContext.energy.w + ENERGY_ECONOMY.perTurnCompleted + getPerkEffectiveValue('marcha_forzada', 1));
+  }
+
+  {
+    const state = position({
+      egida_vanguardia: 1, bastion_mamposteria: 2, corona_de_singularidad: 1,
+      inercia_tactica: 2, eco_de_apertura: 1, presencia_de_mando: 1,
+    }, [['w', 'p', 6, 4], ['w', 'r', 7, 0], ['w', 'q', 7, 3]]);
+    assert.equal(state.board[6][4].shieldCharges, 1);
+    assert.equal(state.board[7][0].shieldCharges, 2);
+    assert.equal(state.board[7][3].cooldown, 0);
+    assert.equal(state.tacticalContext.energy.w,
+      ENERGY_ECONOMY.initialEnergy + getPerkEffectiveValue('inercia_tactica', 2));
+    const queen = state.board[7][3];
+    assert.equal(getTacticalAbilityCost(state.tacticalContext, queen),
+      getTacticalAbilityCost(createTacticalContext(), queen) - 2);
+    assert.equal(applyTacticalStun(state, { row: 6, col: 4 }), false);
+    assert.equal(applyTacticalStun(state, { row: 6, col: 4 }), true);
+  }
+
+  {
+    const state = position({ decreto_real: 1, protocolo_de_reciclaje: 1 }, [
+      ['w', 'r', 7, 0], ['w', 'n', 4, 2], ['b', 'r', 1, 2], ['b', 'p', 2, 4],
+    ]);
+    const swapped = play(state, 7, 4, 7, 0);
+    assert.equal(swapped.board[7][0]?.type, 'k');
+    assert.equal(swapped.board[7][4]?.type, 'r');
+    assert.equal(swapped.tacticalContext.royalDecreeUsed.w, true);
+    assert.equal(getAllLegalMoves(swapped, 'w').some((move) => move.tacticalAction === 'royal_decree'), false);
+    const captured = play(swapped, 1, 2, 4, 2);
+    assert.deepEqual(captured.tacticalContext.recycledReserve.w, ['n']);
+    const deployed = play(captured, 7, 0, 7, 2);
+    assert.equal(deployed.board[7][0]?.type, 'k');
+    assert.equal(deployed.board[7][2]?.type, 'n');
+    assert.deepEqual(deployed.tacticalContext.recycledReserve.w, []);
+    assert.equal(deployed.tacticalContext.energy.w,
+      captured.tacticalContext.energy.w - 3 + ENERGY_ECONOMY.perTurnCompleted);
+  }
+
+  {
+    const state = position({}, [['w', 'p', 6, 0], ['b', 'p', 1, 7]]);
+    const legal = getAllLegalMoves(state, state.turn);
+    const expectedElo = [950, 1250, 1550, 1800, 2050, 2250];
+    for (const [index, elo] of expectedElo.entries()) {
+      const result = findBestAIMove(state, index + 1, {}, () => 0.5);
+      assert.equal(result.profile.elo, elo);
+      assert.ok(result.evaluatedNodes > 0);
+      assert.ok(legal.some((move) => JSON.stringify(move) === JSON.stringify(result.move)), `Elo ${elo}`);
+    }
+  }
+
+  console.log('ENGINE_AND_BALANCE_TESTS_PASSED');
 } finally {
   await vite.close();
 }

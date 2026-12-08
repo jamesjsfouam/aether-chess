@@ -1,3 +1,4 @@
+import { applyTacticalStun, completeTacticalTurn, getBishopRefractionCandidates, getTacticalAbilityCost, resolveTurnPipeline } from '../game/chessEngine';
 import { computeZobristHash } from './zobrist';
 import { getAbilityForPiece, getPieceDisplayName } from './factions';
 import { coordsToSquare, coordsToUci } from './fen';
@@ -420,6 +421,7 @@ export function isSquareAttacked(
   for (const [dr, dc] of diag) {
     let r = targetRow + dr;
     let c = targetCol + dc;
+    let crossedAlly = false;
     while (inBounds(r, c)) {
       if (isBlockingHazardAt(hazards, r, c)) break;
       const p = board[r][c];
@@ -427,14 +429,15 @@ export function isSquareAttacked(
         if (
           p.color === byColor &&
           !(p.frozenTurns && p.frozenTurns > 0) &&
-          (p.type === 'b' ||
+          (crossedAlly ? p.type === 'b' && p.refractingBishop : (p.type === 'b' ||
             p.type === 'q' ||
             isRangedEmitter(p, true) ||
-            (p.type === 'n' && (p.shapeshiftActive || p.abilityId === 'acid_predator')))
+            (p.type === 'n' && (p.shapeshiftActive || p.abilityId === 'acid_predator'))))
         ) {
           return true;
         }
-        break;
+        if (crossedAlly || p.color !== byColor) break;
+        crossedAlly = true;
       }
       r += dr;
       c += dc;
@@ -540,6 +543,7 @@ export function getSquareAttackers(
   ]) {
     let r = targetRow + dr;
     let c = targetCol + dc;
+    let crossedAlly = false;
     while (inBounds(r, c)) {
       if (isBlockingHazardAt(hazards, r, c)) break;
       const p = board[r][c];
@@ -547,14 +551,15 @@ export function getSquareAttackers(
         if (
           p.color === byColor &&
           !(p.frozenTurns && p.frozenTurns > 0) &&
-          (p.type === 'b' ||
+          (crossedAlly ? p.type === 'b' && p.refractingBishop : (p.type === 'b' ||
             p.type === 'q' ||
             isRangedEmitter(p, true) ||
-            (p.type === 'n' && (p.shapeshiftActive || p.abilityId === 'acid_predator')))
+            (p.type === 'n' && (p.shapeshiftActive || p.abilityId === 'acid_predator'))))
         ) {
           attackers.push({ from: { row: r, col: c }, pieceType: p.type });
         }
-        break;
+        if (crossedAlly || p.color !== byColor) break;
+        crossedAlly = true;
       }
       r += dr;
       c += dc;
@@ -1100,6 +1105,8 @@ function generatePseudoMovesForPiece(state: GameState, from: Coord): LegalMove[]
           if (refractPivot) {
             if (!target) {
               moves.push({ from, to: { row: r, col: c }, isRefract: true, refractPivot });
+            } else if (piece.refractingBishop && target.color === piece.color && !passedAlly) {
+              passedAlly = true;
             } else {
               if (canCaptureTarget(board, piece, target, r, c)) {
                 moves.push({ from, to: { row: r, col: c }, isRefract: true, refractPivot });
@@ -1237,7 +1244,41 @@ function simulateMove(state: GameState, move: LegalMove, color: Color): boolean 
 function getStrictMovesForSquare(state: GameState, from: Coord): LegalMove[] {
   const piece = state.board[from.row]?.[from.col];
   if (!piece || piece.color !== state.turn) return [];
-  return generatePseudoMovesForPiece(state, from).filter((move) => simulateMove(state, move, piece.color));
+  const moves = generatePseudoMovesForPiece(state, from);
+  if (
+    piece.type === 'b' && !state.pendingBonusMove && !piece.frozenTurns &&
+    state.tacticalContext?.activePerks[piece.color].lente_refractaria
+  ) {
+    for (const move of getBishopRefractionCandidates(state, from)) {
+      const { row, col } = move.to;
+      const target = state.board[row][col];
+      if (target && !canCaptureTarget(state.board, piece, target, row, col)) continue;
+      if (!moves.some((existing) => existing.to.row === row && existing.to.col === col)) moves.push(move);
+    }
+  }
+  const context = state.tacticalContext;
+  if (piece.type === 'k' && context && !state.pendingBonusMove && !piece.frozenTurns) {
+    const perks = context.activePerks[piece.color];
+    const canSwap = perks.decreto_real && !context.royalDecreeUsed?.[piece.color];
+    if (canSwap) {
+      for (const [row, rank] of state.board.entries()) {
+        for (const [col, ally] of rank.entries()) {
+          if (ally?.color === piece.color && (ally.type === 'r' || ally.type === 'b')) {
+            moves.push({ from, to: { row, col }, tacticalAction: 'royal_decree' });
+          }
+        }
+      }
+    }
+    if (context.recycledReserve[piece.color].length && context.energy[piece.color] >= 3) {
+      const row = piece.color === 'w' ? 7 : 0;
+      for (let col = 0; col < 8; col++) {
+        if (state.board[row][col] || isBlockingHazardAt(state.hazards, row, col)) continue;
+        if (moves.some((move) => move.to.row === row && move.to.col === col)) continue;
+        moves.push({ from, to: { row, col }, tacticalAction: 'redeploy_reserve' });
+      }
+    }
+  }
+  return moves.filter((move) => simulateMove(state, move, piece.color));
 }
 
 export function getStrictLegalMoves(state: GameState, from?: Coord): LegalMove[] {
@@ -1311,7 +1352,7 @@ function eliminateOrStunBlackByAbility(state: GameState, r: number, c: number): 
     state.gameMode === 'overpowered' &&
     (target.type === 'q' || target.type === 'r')
   ) {
-    target.frozenTurns = Math.max(target.frozenTurns ?? 0, 1);
+    applyTacticalStun(state, { row: r, col: c });
     return false;
   }
   state.board[r][c] = null;
@@ -1667,10 +1708,55 @@ export function skipBonusMove(state: GameState): GameState {
   const next = cloneGameState(state);
   next.pendingBonusMove = null;
   next.lastEvent = null;
-  return finalizeTurnAndStatus(next, 'b');
+  completeTacticalTurn(next, state.turn);
+  return finalizeTurnAndStatus(next, state.turn === 'w' ? 'b' : 'w');
 }
 
-function applyMoveEffects(state: GameState, move: LegalMove): GameState {
+function applyTacticalKingMove(state: GameState, move: LegalMove): GameState {
+  const context = state.tacticalContext;
+  const king = state.board[move.from.row][move.from.col];
+  if (!context || king?.type !== 'k') return state;
+  const { color, faction } = king;
+  const next = cloneGameState(state);
+  const { row, col } = move.to;
+  const ally = next.board[row][col];
+  const isDecree = move.tacticalAction === 'royal_decree';
+  const reserve = context.recycledReserve[color];
+  const type = reserve[0];
+  if (isDecree) {
+    if (!ally || ally.color !== color || (ally.type !== 'r' && ally.type !== 'b')) return state;
+    next.board[move.from.row][move.from.col] = { ...ally, hasMoved: true };
+    next.board[row][col] = { ...king, hasMoved: true };
+    next.tacticalContext = { ...context, royalDecreeUsed: { ...context.royalDecreeUsed, [color]: true } };
+  } else {
+    if (!type || ally || context.energy[color] < 3) return state;
+    next.board[row][col] = makePiece(color, type, next.deck, nextUid('reserve'), next.gameMode);
+    const deployed = next.board[row][col]!;
+    deployed.hasMoved = true;
+    deployed.refractingBishop = type === 'b' && Boolean(context.activePerks[color].lente_refractaria);
+    next.tacticalContext = {
+      ...context,
+      energy: { ...context.energy, [color]: context.energy[color] - 3 },
+      recycledReserve: { ...context.recycledReserve, [color]: reserve.slice(1) },
+    };
+  }
+  next.enPassantTarget = null;
+  next.halfmoveClock = isDecree ? next.halfmoveClock + 1 : 0;
+  next.lastMove = { from: move.from, to: move.to };
+  next.lastEvent = { id: nextUid('vfx'), type: isDecree ? 'warp_jump' : 'call_to_arms', faction,
+    from: move.from, to: move.to };
+  next.moveHistory.push({
+    id: nextUid('mv'), turnNumber: state.fullmoveNumber, color, faction,
+    notation: isDecree ? `K⇄${coordsToSquare(move.to)}` : `+${type.toUpperCase()}${coordsToSquare(move.to)}`,
+    pieceType: isDecree ? 'k' : type, from: move.from, to: move.to,
+    kind: isDecree ? 'warp_jump' : 'call_to_arms',
+    details: isDecree ? 'Decreto Real' : 'Protocolo de Reciclaje',
+  });
+  return next;
+}
+
+export function applyMoveEffects(state: GameState, move: LegalMove): GameState {
+  if (move.tacticalAction) return applyTacticalKingMove(state, move);
   const next = cloneGameState(state);
   const attacker = next.board[move.from.row][move.from.col];
   if (!attacker) return state;
@@ -1769,6 +1855,10 @@ function applyMoveEffects(state: GameState, move: LegalMove): GameState {
         }
       }
     }
+  }
+
+  if (move.promotion === 'b' && next.tacticalContext?.activePerks[movedPiece.color].lente_refractaria) {
+    movedPiece.refractingBishop = true;
   }
 
   if (move.promotion && movedPiece.color === 'w') {
@@ -1871,8 +1961,7 @@ function applyMoveEffects(state: GameState, move: LegalMove): GameState {
               next.board[ar][ac] = null;
               pushed.push({ row: pr, col: pc });
             } else if (adj.type !== 'k') {
-              adj.frozenTurns = Math.max(adj.frozenTurns ?? 0, 1);
-              pushed.push({ row: ar, col: ac });
+              if (applyTacticalStun(next, { row: ar, col: ac })) pushed.push({ row: ar, col: ac });
             }
           }
         }
@@ -2089,12 +2178,16 @@ export function projectSearchMove(state: GameState, move: LegalMove): GameState 
 }
 
 export function executeMove(state: GameState, move: LegalMove): GameState {
+  if (state.tacticalContext) return resolveTurnPipeline(state, move, state.tacticalContext).state;
   const legalMove = getLegalMovesForSquare(state, move.from).find((candidate) =>
     candidate.to.row === move.to.row && candidate.to.col === move.to.col &&
     candidate.promotion === move.promotion
   );
   if (!legalMove) return state;
-  const next = applyMoveEffects(state, legalMove);
+  return finishResolvedMove(state, applyMoveEffects(state, legalMove), legalMove);
+}
+
+export function finishResolvedMove(state: GameState, next: GameState, move: LegalMove): GameState {
   const attacker = state.board[move.from.row][move.from.col]!;
   const movedPiece = next.board[move.to.row][move.to.col];
   if (next.pendingBonusMove) {
@@ -2150,6 +2243,9 @@ function getAbilityCandidates(state: GameState, from: Coord): Coord[] {
   if (!piece || piece.color !== 'w' || state.turn !== 'w' || !piece.abilityId) return [];
   if (piece.cooldown > 0 || (piece.frozenTurns ?? 0) > 0 || state.pendingBonusMove) return [];
   if (piece.usesRemaining !== undefined && piece.usesRemaining <= 0) return [];
+
+  const context = state.tacticalContext;
+  if (context && context.energy.w < getTacticalAbilityCost(context, piece)) return [];
 
   const ab = piece.abilityId;
   const targets: Coord[] = [];
@@ -2433,8 +2529,7 @@ function applyAbilityEffects(
           if (inBounds(r, c)) {
             const adj = next.board[r][c];
             if (adj && adj.color === 'b' && adj.type !== 'k') {
-              adj.frozenTurns = 1;
-              frozenCount += 1;
+              if (applyTacticalStun(next, { row: r, col: c })) frozenCount += 1;
             }
           }
         }
@@ -2449,8 +2544,7 @@ function applyAbilityEffects(
           if (inBounds(r, c)) {
             const adj = next.board[r][c];
             if (adj && adj.color === 'b' && adj.type !== 'k') {
-              adj.frozenTurns = Math.max(adj.frozenTurns ?? 0, 1);
-              frozenCount = 1;
+              if (applyTacticalStun(next, { row: r, col: c })) frozenCount = 1;
             }
           }
         }
@@ -2499,7 +2593,7 @@ function applyAbilityEffects(
           if (occ.shieldCharges && occ.shieldCharges > 0) {
             occ.shieldCharges = 0;
           } else {
-            occ.frozenTurns = Math.max(occ.frozenTurns ?? 0, 1);
+            applyTacticalStun(next, lsq);
           }
         }
         break;
@@ -3067,6 +3161,7 @@ export function executeActiveAbility(
 
   const next = applyAbilityEffects(state, from, target, mindControlDest);
   if (next === state || isKingInCheck(next, state.turn)) return state;
+  completeTacticalTurn(next, state.turn, { piece, target });
   const result = finalizeTurnAndStatus(next, 'b');
   if (result.status === 'checkmate') {
     result.checkmateMeta = {
