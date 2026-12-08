@@ -34,12 +34,10 @@ import {
 } from './three/ArenaEnvironmentBuilder';
 import { computeWeatherModifiers } from './three/DynamicArenaWeather';
 import { syncPieceCombatOverlays } from './three/PieceCombatOverlays';
-import { BoardCombatDecals } from './fx/BoardCombatDecals';
 import { getFinisherSpec } from './fx/CheckmateFinishersMatrix';
-import { resetBulletTime, triggerBulletTimeImpact } from './fx/InGameExecutionDirector';
 import { PieceAnimationController } from './fx/PieceAnimationController';
 import { getOrCreateVFXPool } from '../three/VFXPrewarmer';
-import { ShardExplosionSystem } from './fx/ShardExplosionSystem';
+import { getBoardChoreography, sampleBoardPose } from './fx/BoardChoreography';
 
 interface Props {
   gameState: GameState;
@@ -57,6 +55,7 @@ interface Props {
   previewCheckmateMeta?: GameState['checkmateMeta'] | null;
   onCheckmateCinematicComplete?: () => void;
   flipped?: boolean;
+  animationSpeed?: 'normal' | 'fast';
   enableScreenShake?: boolean;
   isViewingHistory: boolean;
   selectedSquare: Coord | null;
@@ -68,12 +67,16 @@ interface Props {
   onSquareClick: (coord: Coord) => void;
 }
 
+function studioFieldOfView(aspect: number) {
+  return THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(21)) / Math.min(1, aspect)));
+}
+
 function boardToWorld(row: number, col: number): { x: number; z: number } {
   return { x: col - 3.5, z: row - 3.5 };
 }
 
 const BOARD_3D_PALETTES: Record<BoardThemeId, { light: string; dark: string }> = {
-  tournament: { light: '#cbd5e1', dark: '#1e293b' },
+  tournament: { light: '#c6c7bc', dark: '#546462' },
   aether_dark: { light: '#cbd5e1', dark: '#151e2e' },
   ice: { light: '#dbeafe', dark: '#1e293b' },
   walnut: { light: '#e2d2b5', dark: '#291d16' },
@@ -95,6 +98,7 @@ export const ChessBoard3D = memo(function ChessBoard3D({
   previewCheckmateMeta = null,
   onCheckmateCinematicComplete,
   flipped = false,
+  animationSpeed = 'normal',
   enableScreenShake = true,
   isViewingHistory,
   selectedSquare,
@@ -137,7 +141,6 @@ export const ChessBoard3D = memo(function ChessBoard3D({
   shakeEnabled.current = enableScreenShake;
   const pieceMetaRef = useRef<Map<string, { faction: FactionId; color: 'w' | 'b'; type: Piece['type'] }>>(new Map());
   const pieceDataRef = useRef<Map<string, Piece>>(new Map());
-  const decalSystemRef = useRef<BoardCombatDecals | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const hdriCacheRef = useRef<Map<string, THREE.WebGLRenderTarget>>(new Map());
   const weatherMultRef = useRef(1);
@@ -152,28 +155,15 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     ((gameState.status === 'checkmate' && Boolean(gameState.checkmateMeta)) ||
       Boolean(previewCheckmateMeta && checkmateCinematicActive));
 
-  // Trigger brief high-contrast impact frame + GSAP camera cutscene on Brilliant !!
   useEffect(() => {
-    if (!brilliantEdit) {
-      setBrilliantImpactFlash(false);
-      return;
-    }
-    const cam = cameraRef.current;
-    if (cam && viewMode === '3d') {
-      const { x, z } = boardToWorld(brilliantEdit.square.row, brilliantEdit.square.col);
-      animateCameraCutscene(cam, { x: x * 0.45, y: 6.4, z: z * 0.45 + 4.4 }, 0.32, () => {
-        window.setTimeout(() => {
-          animateCameraCutscene(cam, { x: 0, y: 8.6, z: flipped ? -6.8 : 6.8 }, 0.55);
-        }, 280);
-      });
-    }
-    const t1 = window.setTimeout(() => setBrilliantImpactFlash(true), 250);
-    const t2 = window.setTimeout(() => setBrilliantImpactFlash(false), 340);
+    if (!brilliantEdit || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    setBrilliantImpactFlash(true);
+    const timeout = window.setTimeout(() => setBrilliantImpactFlash(false), 110);
     return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
+      window.clearTimeout(timeout);
+      setBrilliantImpactFlash(false);
     };
-  }, [brilliantEdit, viewMode, flipped]);
+  }, [brilliantEdit]);
 
   // Initialize Three.js WebGL scene once
   useEffect(() => {
@@ -186,7 +176,7 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     const scene = new THREE.Scene();
     sceneRef.current = scene;
 
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);
+    const camera = new THREE.PerspectiveCamera(studioFieldOfView(width / height), width / height, 0.1, 100);
     camera.position.set(0, 9.0, 8.8);
     cameraRef.current = camera;
 
@@ -209,7 +199,7 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     renderer.shadowMap.enabled = qualityRef.current === 'ultra' || qualityRef.current === 'high';
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.88;
+    renderer.toneMappingExposure = 0.78;
     rendererRef.current = renderer;
     (window as unknown as { __AETHER_GL_INFO__?: () => unknown }).__AETHER_GL_INFO__ = () => ({
       memory: renderer.info.memory,
@@ -223,16 +213,9 @@ export const ChessBoard3D = memo(function ChessBoard3D({
       scene,
       (intensity) => {
         if (shakeEnabled.current) shakeRef.current = Math.max(shakeRef.current, intensity);
-      },
-      (zoomOutFactor) => {
-        if (!controlsRef.current) return;
-        const targetDist = 11.4 * (1 + zoomOutFactor);
-        const dir = camera.position.clone().sub(controlsRef.current.target).normalize();
-        camera.position.copy(controlsRef.current.target).addScaledVector(dir, targetDist);
       }
     );
     void pool;
-    decalSystemRef.current = new BoardCombatDecals();
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -258,7 +241,7 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     keyLight.shadow.camera.bottom = -6;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.6);
+    const rimLight = new THREE.DirectionalLight(0x8dc5d4, 1.15);
     rimLight.position.set(-6, 5, -6);
     scene.add(rimLight);
 
@@ -268,7 +251,7 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     scene.add(backRimLight);
     backRimLightRef.current = backRimLight;
 
-    const fillLight = new THREE.DirectionalLight(0xf8fafc, 0.85);
+    const fillLight = new THREE.DirectionalLight(0xf8fafc, 0.60);
     fillLight.position.set(3.5, 4.5, 9.5);
     scene.add(fillLight);
     fillLightRef.current = fillLight;
@@ -302,24 +285,31 @@ export const ChessBoard3D = memo(function ChessBoard3D({
 
     const frameGeo = new THREE.BoxGeometry(8.9, 0.42, 8.9);
     const frameMat = new THREE.MeshPhysicalMaterial({
-      color: 0x28292c,
+      color: 0x34342f,
       bumpMap: frameBump,
       bumpScale: 0.015,
       roughness: 0.34,
       metalness: 0.45,
-      clearcoat: 0.65,
+      clearcoat: 0.28,
     });
     const frameMesh = new THREE.Mesh(frameGeo, frameMat);
     frameMesh.position.y = -0.22;
     frameMesh.receiveShadow = true;
     scene.add(frameMesh);
     frameMeshRef.current = frameMesh;
+    const inlayCorners = [[-4.16, -4.16], [4.16, -4.16], [4.16, 4.16], [-4.16, 4.16]];
+    const inlay = new THREE.LineLoop(
+      new THREE.BufferGeometry().setFromPoints(inlayCorners.map(([x, z]) => new THREE.Vector3(x, 0.002, z))),
+      new THREE.LineBasicMaterial({ color: 0xa08965, transparent: true, opacity: 0.65 })
+    );
+    scene.add(inlay);
+
 
     // 64 Squares with high-contrast satin stone (#cbd5e1) vs deep slate (#1e293b)
     const sqNormal = texLoader.load(publicAsset('/assets/textures/surface_normal.jpg'));
     sqNormal.wrapS = THREE.RepeatWrapping;
     sqNormal.wrapT = THREE.RepeatWrapping;
-    const sqGeo = new THREE.BoxGeometry(1, 0.08, 1);
+    const sqGeo = new THREE.BoxGeometry(0.986, 0.08, 0.986);
     const tileMaterial = new THREE.MeshPhysicalMaterial({
       normalMap: sqNormal,
       normalScale: new THREE.Vector2(0.05, 0.05),
@@ -338,6 +328,54 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     tiles.receiveShadow = true;
     scene.add(tiles);
     squaresRef.current = tiles;
+
+    const marks = document.createElement('canvas');
+    marks.width = marks.height = 1024;
+    const lettering = marks.getContext('2d')!;
+    lettering.font = '500 14px monospace';
+    lettering.textAlign = 'center';
+    lettering.textBaseline = 'middle';
+    lettering.fillStyle = '#dbc49d';
+    const pixelsPerSquare = 1024 / 8.9;
+    for (const side of [0, Math.PI]) {
+      lettering.save();
+      lettering.translate(512, 512);
+      lettering.rotate(side);
+      for (let i = 0; i < 8; i++) {
+        const offset = (i - 3.5) * pixelsPerSquare;
+        lettering.fillText('abcdefgh'[side ? 7 - i : i], offset, 4.30 * pixelsPerSquare);
+        lettering.fillText(side ? String(i + 1) : String(8 - i), -4.3 * pixelsPerSquare, offset);
+      }
+      lettering.restore();
+    }
+    const markMap = new THREE.CanvasTexture(marks);
+    markMap.colorSpace = THREE.SRGBColorSpace;
+    markMap.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    const coordinates = new THREE.Mesh(new THREE.PlaneGeometry(8.9, 8.9),
+      new THREE.MeshBasicMaterial({ map: markMap, transparent: true, depthWrite: false }));
+    coordinates.rotation.x = -Math.PI / 2;
+    coordinates.position.y = -0.006;
+    scene.add(coordinates);
+
+    const shadowSurface = document.createElement('canvas');
+    shadowSurface.width = shadowSurface.height = 64;
+    const ink = shadowSurface.getContext('2d')!;
+    const blend = ink.createRadialGradient(32, 32, 4, 32, 32, 32);
+    blend.addColorStop(0, 'rgba(6, 11, 11, 0.55)');
+    blend.addColorStop(0.62, 'rgba(6, 11, 11, 0.32)');
+    blend.addColorStop(1, 'rgba(6, 11, 11, 0)');
+    ink.fillStyle = blend;
+    ink.fillRect(0, 0, 64, 64);
+    const shadowMap = new THREE.CanvasTexture(shadowSurface);
+    const shadows = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: shadowMap, transparent: true, depthWrite: false }),
+      64
+    );
+    shadows.count = 0;
+    shadows.frustumCulled = false;
+    const shadowPose = new THREE.Object3D();
+    scene.add(shadows);
 
     // Physical 3D Tournament Clock resting next to the board
     const clockGroup = new THREE.Group();
@@ -412,6 +450,7 @@ export const ChessBoard3D = memo(function ChessBoard3D({
       const w = container.clientWidth || 640;
       const h = container.clientHeight || 640;
       camera.aspect = w / h;
+      camera.fov = studioFieldOfView(camera.aspect);
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       composer?.setSize(w, h);
@@ -428,17 +467,24 @@ export const ChessBoard3D = memo(function ChessBoard3D({
       // Selected piece smooth levitation & reactive combat overlays
       const selId = selectedIdRef.current;
       const elapsedSec = now * 0.001;
+      let shadowCount = 0;
       for (const [id, mesh] of pieceMeshesRef.current.entries()) {
-        if (!animations.current?.isMoving(mesh) && mesh.rotation.z !== Math.PI / 2) {
-          mesh.position.y = id === selId ? 0.24 + Math.sin(now * 0.005) * 0.06 : 0;
+        if (!mesh.userData.executing && !animations.current?.isMoving(mesh) && mesh.rotation.z !== Math.PI / 2) {
+          mesh.position.y = id === selId ? 0.045 : 0;
+        }
+        if (mesh.visible) {
+          shadowPose.position.set(mesh.position.x, 0.003, mesh.position.z);
+          shadowPose.scale.setScalar(0.74 + Math.min(1, mesh.position.y) * 0.18);
+          shadowPose.updateMatrix();
+          shadows.setMatrixAt(shadowCount++, shadowPose.matrix);
         }
         const pData = pieceDataRef.current.get(id);
         if (pData && refreshOverlays) {
           syncPieceCombatOverlays(mesh, pData, elapsedSec);
         }
       }
-
-      decalSystemRef.current?.update(scene, now);
+      shadows.count = shadowCount;
+      shadows.instanceMatrix.needsUpdate = true;
 
       updateArenaEnvironment(envCtxRef.current, now * 0.001, weatherMultRef.current);
 
@@ -471,15 +517,15 @@ export const ChessBoard3D = memo(function ChessBoard3D({
       ro?.disconnect();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
-      resetBulletTime();
       animations.current?.clear();
       animations.current = null;
-      decalSystemRef.current?.dispose(scene);
-      decalSystemRef.current = null;
       for (const target of hdriCacheRef.current.values()) target.dispose();
       if (envCtxRef.current) disposeArenaEnvironment(envCtxRef.current);
       for (const piece of pieceMeshesRef.current.values()) disposeDynamicPieceGroup(piece);
       markersGroupRef.current?.removeFromParent();
+      shadows.dispose();
+      shadowMap.dispose();
+      markMap.dispose();
       tiles.dispose();
       squaresRef.current = null;
       disposeObjectResources(scene);
@@ -657,297 +703,102 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     }
   }, [flipped]);
 
-  // Camera view mode + Check crimson frame glow + Cutscene travelling
+  // An ordinary move or check never changes the selected camera preset.
   useEffect(() => {
-    const camera = cameraRef.current;
-    const controls = controlsRef.current;
+    if (controlsRef.current) controlsRef.current.enabled = viewMode === 'free3d';
+  }, [viewMode]);
+
+  useEffect(() => {
     const frame = frameMeshRef.current;
-    if (!camera || !controls) return;
+    if (!frame) return;
+    const material = frame.material as THREE.MeshStandardMaterial;
+    material.emissive.set(0x991b1b);
+    material.emissiveIntensity = gameState.status === 'check' ? 0.62 : 0;
+  }, [gameState.status]);
 
-    controls.enabled = viewMode === 'free3d';
-
-    if (frame) {
-      const mat = frame.material as THREE.MeshStandardMaterial;
-      mat.emissive.setHex(gameState.status === 'check' ? 0x991b1b : 0x000000);
-      mat.emissiveIntensity = gameState.status === 'check' ? 0.85 : 0;
-    }
-
-    if (brilliantEdit) {
-      const { x, z } = boardToWorld(brilliantEdit.square.row, brilliantEdit.square.col);
-      camera.position.set(x + 2.1, 4.2, z + (flipped ? -3.4 : 3.4));
-      controls.target.set(x, 0.3, z);
-      controls.update();
-      return;
-    }
-
-    if (isMate && activeCheckmateMeta) {
-      const kSq = activeCheckmateMeta.defeatedKingSquare;
-      const { x, z } = boardToWorld(kSq.row, kSq.col);
-      if (checkmateCinematicActive) {
-        const meta = activeCheckmateMeta;
-        const effectiveFaction = meta.faction === 'classic' ? 'future' : meta.faction;
-        try {
-          void getFinisherSpec(effectiveFaction, meta.deliveringPiece).playAudio();
-        } catch {
-          // Ignore audio blocks
-        }
-        const s = flipped ? -1 : 1;
-        camera.position.set(x + 2.6, 2.5, z + s * 3.8);
-        controls.target.set(x, 0.45, z);
-        controls.update();
-        animateCameraCutscene(camera, { x: x - 2.1, y: 2.35, z: z + s * 3.1 }, 1.35, () => {
-          animateCameraCutscene(camera, { x: x + 1.8, y: 3.1, z: z + s * 3.4 }, 1.8);
-        });
-        return;
-      }
-      camera.position.set(x + 2.4, 3.8, z + (flipped ? -3.6 : 3.6));
-      controls.target.set(x, 0.2, z);
-      controls.update();
-      return;
-    }
-
-    if (gameState.status === 'check' && viewMode === '3d') {
-      for (let r = 0; r < 8; r++) {
-        for (let c = 0; c < 8; c++) {
-          const p = displayBoard[r][c];
-          if (p && p.type === 'k' && p.color === gameState.turn) {
-            const { x, z } = boardToWorld(r, c);
-            const s = flipped ? -1 : 1;
-            animateCameraCutscene(camera, { x: x * 0.35, y: 7.4, z: s * 7.2 + z * 0.25 }, 0.24, () => {
-              animateCameraCutscene(camera, { x: 0, y: 9.0, z: s * 8.8 }, 0.45);
-            });
-            break;
-          }
-        }
-      }
-    }
-
-    if (viewMode === '3d') {
-      camera.position.set(0, 9.0, flipped ? -8.8 : 8.8);
-      controls.target.set(0, 0, 0);
-      controls.update();
-    }
-  }, [viewMode, flipped, brilliantEdit, isMate, checkmateCinematicActive, gameState.status, activeCheckmateMeta, gameState.turn, displayBoard]);
-
-  // 18 Unique On-Board 3D Checkmate Executions (Role x Faction) directly over the real board
   useEffect(() => {
-    if (!checkmateCinematicActive || !activeCheckmateMeta) return;
     const scene = sceneRef.current;
+    const motion = animations.current;
     const meta = activeCheckmateMeta;
-    const { x: kx, z: kz } = boardToWorld(meta.defeatedKingSquare.row, meta.defeatedKingSquare.col);
-    const { x: ax, z: az } = boardToWorld(meta.deliveringSquare.row, meta.deliveringSquare.col);
+    if (!scene || !motion || !checkmateCinematicActive || !meta || isViewingHistory) return;
 
-    const factionColor =
-      meta.faction === 'future'
-        ? 0x38bdf8
-        : meta.faction === 'medieval'
-        ? 0xf59e0b
-        : meta.faction === 'alien'
-        ? 0x10b981
-        : 0xf43f5e;
+    const from = boardToWorld(meta.deliveringSquare.row, meta.deliveringSquare.col);
+    const to = boardToWorld(meta.defeatedKingSquare.row, meta.defeatedKingSquare.col);
+    const attacker = displayBoard[meta.deliveringSquare.row]?.[meta.deliveringSquare.col];
+    const king = displayBoard[meta.defeatedKingSquare.row]?.[meta.defeatedKingSquare.col];
+    const attackerMesh = attacker && pieceMeshesRef.current.get(attacker.id);
+    const kingMesh = king && pieceMeshesRef.current.get(king.id);
+    const preset = getBoardChoreography(meta.faction, meta.deliveringPiece);
+    const effects = new PieceAnimationController(scene, () => {});
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const dx = to.x - from.x;
+    const dz = to.z - from.z;
+    const distance = Math.hypot(dx, dz) || 1;
+    const reach = 0.46 / distance;
+    let frame = 0;
+    let struck = false;
 
-    const attackerPiece = displayBoard[meta.deliveringSquare.row]?.[meta.deliveringSquare.col];
-    const attackerMesh = attackerPiece ? pieceMeshesRef.current.get(attackerPiece.id) : undefined;
-    const defeatedKingPiece = displayBoard[meta.defeatedKingSquare.row]?.[meta.defeatedKingSquare.col];
-    const defeatedKingMesh = defeatedKingPiece
-      ? pieceMeshesRef.current.get(defeatedKingPiece.id)
-      : undefined;
-    const shards = new ShardExplosionSystem();
-
-    // Board-level attack vector (from attacker crest to defeated king — zero generic sky beam)
-    const dx = kx - ax;
-    const dz = kz - az;
-    const dist = Math.max(0.25, Math.hypot(dx, dz));
-    const slashGeo = new THREE.CylinderGeometry(0.045, 0.075, dist, 12);
-    const slashMat = new THREE.MeshBasicMaterial({
-      color: factionColor,
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const slashBeam = new THREE.Mesh(slashGeo, slashMat);
-    slashBeam.position.set((ax + kx) * 0.5, 0.68, (az + kz) * 0.5);
-    slashBeam.quaternion.setFromUnitVectors(
-      new THREE.Vector3(0, 1, 0),
-      new THREE.Vector3(dx, 0, dz).normalize()
-    );
-    scene?.add(slashBeam);
-
-    const ringGeo = new THREE.TorusGeometry(0.45, 0.045, 12, 32);
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: factionColor,
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const ring = new THREE.Mesh(ringGeo, ringMat);
-    ring.rotation.x = Math.PI / 2;
-    ring.position.set(kx, 0.06, kz);
-    scene?.add(ring);
-
-    // Optional Singularity / Sovereign sphere at impact (Queen / Future)
-    const orbGeo = new THREE.SphereGeometry(0.26, 16, 12);
-    const orbMat = new THREE.MeshBasicMaterial({
-      color: meta.faction === 'future' ? 0x050811 : factionColor,
-      transparent: true,
-      opacity: 0,
-    });
-    const orb = new THREE.Mesh(orbGeo, orbMat);
-    orb.position.set(kx, 0.52, kz);
-    scene?.add(orb);
-
-    let shardRaf = 0;
-    const tickShards = () => {
-      if (scene) shards.update(scene);
-      shardRaf = requestAnimationFrame(tickShards);
+    const resetAttacker = () => {
+      if (attackerMesh) delete attackerMesh.userData.executing;
+      attackerMesh?.position.set(from.x, 0, from.z);
+      attackerMesh?.rotation.set(0, 0, 0);
+      attackerMesh?.scale.setScalar(1);
+    };
+    const resetKing = () => {
+      kingMesh?.position.set(to.x, 0.24, to.z);
+      if (kingMesh) kingMesh.rotation.set(0, 0, Math.PI / 2);
+      kingMesh?.scale.setScalar(1);
+      if (kingMesh) {
+        kingMesh.visible = true;
+        delete kingMesh.userData.executing;
+      }
     };
 
-    const tStrike = window.setTimeout(() => {
-      if (attackerMesh) {
-        if (meta.deliveringPiece === 'n') {
-          attackerMesh.position.set((ax + kx) * 0.5, 2.4, (az + kz) * 0.5);
-          window.setTimeout(() => {
-            if (attackerMesh) attackerMesh.position.set(ax, 0, az);
-          }, 420);
-        } else if (meta.deliveringPiece === 'b') {
-          slashMat.opacity = 0.96;
-          attackerMesh.rotation.y += Math.PI;
-        } else if (meta.deliveringPiece === 'r') {
-          attackerMesh.position.set((ax + kx) * 0.65, 0.04, (az + kz) * 0.65);
-          shakeRef.current = Math.max(shakeRef.current, 0.28);
-          window.setTimeout(() => {
-            if (attackerMesh) attackerMesh.position.set(ax, 0, az);
-          }, 420);
-        } else if (meta.deliveringPiece === 'q') {
-          attackerMesh.position.set(ax, 0.95, az);
-          attackerMesh.rotation.y += Math.PI * 1.5;
-          slashMat.opacity = 0.9;
-          orbMat.opacity = 0.95;
-          window.setTimeout(() => {
-            if (attackerMesh) attackerMesh.position.set(ax, 0, az);
-          }, 520);
-        } else if (meta.deliveringPiece === 'p') {
-          attackerMesh.position.set((ax + kx) * 0.6, 0.35, (az + kz) * 0.6);
-          window.setTimeout(() => {
-            if (attackerMesh) attackerMesh.position.set(ax, 0, az);
-          }, 360);
-        } else {
-          attackerMesh.position.set(ax, 0.35, az);
-          window.setTimeout(() => {
-            if (attackerMesh) attackerMesh.position.set(ax, 0, az);
-          }, 360);
-        }
+    const time = performance.now();
+    const tick = (now: number) => {
+      // The mating piece's real move settles before the execution begins.
+      const p = THREE.MathUtils.clamp((now - time - 800) / 1700, 0, 1);
+      if (p > 0 && attackerMesh && !reduced) {
+        attackerMesh.userData.executing = true;
+        const t = p < 0.45 ? p / 0.45 : (1 - p) / 0.55;
+        const pose = sampleBoardPose(preset, t, true);
+        const lunge = (0.65 * pose.along + 0.35 * t) * reach;
+        attackerMesh.position.set(
+          from.x + dx * lunge + dz / distance * pose.drift,
+          pose.lift * 0.64,
+          from.z + dz * lunge - dx / distance * pose.drift
+        );
+        attackerMesh.rotation.set(-dz / distance * pose.pitch, pose.yaw, dx / distance * pose.pitch + pose.roll);
       }
-      ringMat.opacity = 0.92;
-      ring.scale.set(2.4, 2.4, 1);
-    }, 380);
-
-    // Custom Faction King Destruction Particles (Voxels / Stone Shards / Bio Bubbles)
-    const burstCount = 28;
-    const burstGeo =
-      meta.faction === 'future'
-        ? new THREE.BoxGeometry(0.11, 0.11, 0.11)
-        : meta.faction === 'alien'
-        ? new THREE.SphereGeometry(0.09, 10, 8)
-        : new THREE.OctahedronGeometry(0.12, 0);
-    const burstMat = new THREE.MeshBasicMaterial({
-      color: meta.faction === 'future' ? 0x2b7fff : meta.faction === 'alien' ? 0x1f8a70 : 0xc8963e,
-      transparent: true,
-      opacity: 0,
-    });
-    const burstGroup = new THREE.Group();
-    const burstPieces = Array.from({ length: burstCount }, (_, idx) => {
-      const m = new THREE.Mesh(burstGeo, burstMat);
-      const ang = (idx / burstCount) * Math.PI * 2;
-      const spd = 0.6 + (idx % 5) * 0.35;
-      m.userData = { vx: Math.cos(ang) * spd, vy: 1.2 + (idx % 4) * 0.55, vz: Math.sin(ang) * spd };
-      m.position.set(kx, 0.45, kz);
-      burstGroup.add(m);
-      return m;
-    });
-    scene?.add(burstGroup);
-    let burstStart = 0;
-    let burstRaf = 0;
-    const tickBurst = (now: number) => {
-      if (!burstStart) burstStart = now;
-      const t = Math.min(1, (now - burstStart) / 1400);
-      burstMat.opacity = 0.95 * (1 - t);
-      for (const m of burstPieces) {
-        const { vx, vy, vz } = m.userData as { vx: number; vy: number; vz: number };
-        if (meta.faction === 'future') {
-          m.position.set(kx + vx * t * 0.9, 0.45 + vy * t * 1.6, kz + vz * t * 0.9);
-        } else if (meta.faction === 'alien') {
-          m.position.set(kx + vx * t * 1.1, 0.35 + Math.sin(t * 6 + vx) * 0.3 + vy * t * 0.6, kz + vz * t * 1.1);
-        } else {
-          m.position.set(kx + vx * t * 1.6, Math.max(0.08, 0.45 + vy * t - 2.6 * t * t), kz + vz * t * 1.6);
-        }
-        m.rotation.x += 0.08;
-        m.rotation.y += 0.1;
-        m.scale.setScalar(Math.max(0.05, 1 - t * 0.85));
+      if (p >= 0.38 && !struck) {
+        struck = true;
+        void getFinisherSpec(meta.faction, meta.deliveringPiece).playAudio().catch(() => {});
+        if (!reduced) effects.finishingImpact(meta.faction, meta.deliveringPiece, from, to);
       }
-      if (t < 1) burstRaf = requestAnimationFrame(tickBurst);
+      if (kingMesh && p >= 0.38 && !reduced) {
+        kingMesh.userData.executing = true;
+        const impact = THREE.MathUtils.smoothstep(p, 0.38, 0.70);
+        kingMesh.rotation.z = (Math.PI / 2) * impact;
+        kingMesh.position.y = 0.24 * impact;
+        if (meta.faction !== 'medieval') kingMesh.scale.setScalar(1 - 0.78 * impact);
+        if (impact === 1 && meta.faction !== 'medieval') kingMesh.visible = false;
+      }
+      if (now - time < (reduced ? 1550 : 3450)) {
+        frame = requestAnimationFrame(tick);
+      } else {
+        resetAttacker();
+        resetKing();
+        onCheckmateCinematicComplete?.();
+      }
     };
-
-    const tImpact = window.setTimeout(() => {
-      triggerBulletTimeImpact(1400);
-      shakeRef.current = Math.max(shakeRef.current, 0.35);
-      if (scene) {
-        shards.spawnExplosion(scene, kx, kz, factionColor, pieceMeshesRef.current);
-        decalSystemRef.current?.spawnDecal(scene, kx, kz, factionColor);
-        shardRaf = requestAnimationFrame(tickShards);
-        burstRaf = requestAnimationFrame(tickBurst);
-      }
-      if (defeatedKingMesh) {
-        if (meta.faction === 'future' || meta.faction === 'alien') {
-          defeatedKingMesh.visible = false;
-        } else {
-          defeatedKingMesh.rotation.z = Math.PI / 2;
-          defeatedKingMesh.position.y = 0.24;
-          defeatedKingMesh.scale.setScalar(0.85);
-        }
-      }
-      ring.scale.set(4.5, 4.5, 1);
-      slashMat.opacity = 0.15;
-      orbMat.opacity = 0;
-    }, 1250);
-
-    const tDone = window.setTimeout(() => {
-      if (defeatedKingMesh) {
-        defeatedKingMesh.visible = true;
-        defeatedKingMesh.scale.setScalar(1);
-        defeatedKingMesh.rotation.z = 0;
-      }
-      onCheckmateCinematicComplete?.();
-    }, 3500);
-
+    frame = requestAnimationFrame(tick);
     return () => {
-      window.clearTimeout(tStrike);
-      window.clearTimeout(tImpact);
-      window.clearTimeout(tDone);
-      if (shardRaf) cancelAnimationFrame(shardRaf);
-      if (burstRaf) cancelAnimationFrame(burstRaf);
-      if (scene) shards.dispose(scene);
-      if (defeatedKingMesh) {
-        defeatedKingMesh.visible = true;
-        defeatedKingMesh.scale.setScalar(1);
-        defeatedKingMesh.rotation.z = 0;
-      }
-      scene?.remove(burstGroup);
-      burstGeo.dispose();
-      burstMat.dispose();
-      scene?.remove(slashBeam);
-      scene?.remove(ring);
-      scene?.remove(orb);
-      slashGeo.dispose();
-      slashMat.dispose();
-      ringGeo.dispose();
-      ringMat.dispose();
-      orbGeo.dispose();
-      orbMat.dispose();
+      cancelAnimationFrame(frame);
+      effects.clear();
+      resetAttacker();
+      resetKing();
     };
-  }, [checkmateCinematicActive, activeCheckmateMeta, displayBoard, onCheckmateCinematicComplete]);
+  }, [checkmateCinematicActive, activeCheckmateMeta, displayBoard, isViewingHistory, onCheckmateCinematicComplete]);
 
   // Boss Phase 2 Critical Arena Lighting
   useEffect(() => {
@@ -974,7 +825,7 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     const oldBoard = prevBoardRef.current;
     const source = action?.from;
     const attacker = source && oldBoard?.[source.row][source.col];
-    const capture = action?.kind === 'capture' || (action?.kind === 'promotion' &&
+    const capture = action?.kind === 'capture' || action?.kind === 'en_passant' || (action?.kind === 'promotion' &&
       Boolean(action.to && oldBoard?.[action.to.row][action.to.col]));
     const direction = source && action?.to
       ? Math.atan2(action.to.row - source.row, action.to.col - source.col)
@@ -991,6 +842,7 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     }
 
     const activeIds = new Set<string>();
+    let contactDelay = 0;
 
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
@@ -1016,7 +868,7 @@ export const ChessBoard3D = memo(function ChessBoard3D({
         }
         const previous = prevMap.get(p.id);
         if (animateAction && previous && (previous.row !== r || previous.col !== c)) {
-          controller.move({
+          const delay = controller.move({
             mesh,
             type: attacker?.id === p.id ? attacker.type : p.type,
             faction: p.faction,
@@ -1024,9 +876,11 @@ export const ChessBoard3D = memo(function ChessBoard3D({
             to: { x, z },
             capture: Boolean(capture && attacker?.id === p.id),
             castle: action?.kind === 'castle',
+            fast: animationSpeed === 'fast',
             warp: actionEvent?.type === 'warp_jump' && actionEvent.from?.row === previous.row &&
               actionEvent.from.col === previous.col && p.type === 'n' && p.faction === 'future',
           });
+          if (attacker?.id === p.id) contactDelay = delay;
           if (action?.kind === 'promotion' && action.to?.row === r && action.to?.col === c) {
             controller.ability('blessing', p.faction, { x, z }, { x, z }, [{ x, z }]);
             const pColor = p.faction === 'future' ? 0x38bdf8 : p.faction === 'medieval' ? 0xf59e0b : p.faction === 'alien' ? 0x10b981 : 0xfbbf24;
@@ -1067,10 +921,10 @@ export const ChessBoard3D = memo(function ChessBoard3D({
         } else if (!controller.isMoving(mesh)) {
           mesh.position.set(x, 0, z);
         }
-        mesh.userData = { row: r, col: c };
+        Object.assign(mesh.userData, { row: r, col: c });
 
         // Topple defeated King on Checkmate
-        if (isMate && p.type === 'k' && p.color === gameState.turn) {
+        if (isMate && !checkmateCinematicActive && p.type === 'k' && p.color === gameState.turn) {
           controller.stop(mesh);
           mesh.rotation.z = Math.PI / 2;
           mesh.position.set(x, 0.25, z);
@@ -1088,18 +942,7 @@ export const ChessBoard3D = memo(function ChessBoard3D({
       if (animateAction && previous && meta && action && meta.color !== action.color) {
         const at = boardToWorld(previous.row, previous.col);
         const faction = attacker?.faction ?? actionEvent?.faction ?? action.faction;
-        controller.capture(mesh, at, faction, direction, capture && attacker ? attacker.type : undefined);
-        if (faction === 'medieval' || faction === 'alien') {
-          decalSystemRef.current?.spawnDecal(scene, at.x, at.z, faction === 'alien' ? 0x10b981 : 0xf59e0b);
-          if (faction === 'medieval') for (const [otherId, target] of pieceMeshesRef.current) {
-            if (!activeIds.has(otherId)) continue;
-            const dx = target.position.x - at.x;
-            const dz = target.position.z - at.z;
-            const distance = Math.hypot(dx, dz);
-            if (distance > 0.3 && distance < 1.45) controller.knockback(target, direction ?? Math.atan2(dz, dx), 0.10);
-          }
-        }
-        if (meta.type === 'q') triggerBulletTimeImpact(1100);
+        controller.capture(mesh, at, faction, direction, contactDelay);
       } else {
         disposeDynamicPieceGroup(mesh);
       }
@@ -1109,7 +952,7 @@ export const ChessBoard3D = memo(function ChessBoard3D({
     }
 
     prevBoardRef.current = displayBoard.map((row) => row.map((p) => (p ? { ...p } : null)));
-  }, [displayBoard, gameState.gameMode, gameState.turn, gameState.moveHistory, isMate, isViewingHistory, actionEvent]);
+  }, [displayBoard, gameState.gameMode, gameState.turn, gameState.moveHistory, isMate, isViewingHistory, actionEvent, animationSpeed, checkmateCinematicActive]);
 
   useEffect(() => {
     selectedIdRef.current = selectedSquare ? displayBoard[selectedSquare.row][selectedSquare.col]?.id ?? null : null;
@@ -1187,7 +1030,7 @@ export const ChessBoard3D = memo(function ChessBoard3D({
 
       {/* 3D Brilliant Impact Frame + Seal */}
       {brilliantImpactFlash && (
-        <div className="pointer-events-none absolute inset-0 z-30 bg-white/75 mix-blend-difference" />
+        <div className="pointer-events-none absolute inset-0 z-30 ring-4 ring-inset ring-[#79bcb3]/35" />
       )}
       {brilliantEdit && (
         <div className="pointer-events-none absolute top-4 right-4 z-40 flex h-12 w-12 items-center justify-center rounded-full border-2 border-white bg-[#1baca6] text-base font-black text-white shadow-xl">

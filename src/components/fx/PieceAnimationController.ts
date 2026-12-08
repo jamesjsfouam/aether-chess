@@ -1,6 +1,7 @@
 import { publicAsset } from '../../config/assets';
 import { soundEngine } from '../../audio/soundEngine';
 import gsap from 'gsap';
+import { getBoardChoreography, sampleBoardPose } from './BoardChoreography';
 import * as THREE from 'three';
 import { disposeDynamicPieceGroup } from '../three/DynamicPieceLoader';
 import { getOrCreateVFXPool } from '../../three/VFXPrewarmer';
@@ -20,6 +21,7 @@ interface PieceMove {
   capture: boolean;
   castle: boolean;
   warp: boolean;
+  fast?: boolean;
 }
 
 const COLORS: Record<FactionId, number> = {
@@ -42,15 +44,6 @@ function getKenneyTexture(name: string): THREE.Texture | null {
   return tex;
 }
 
-const PROFILES = {
-  p: { duration: 0.35, ease: 'power3.out', lift: 0.10 },
-  n: { duration: 0.52, ease: 'none', lift: 2.4 },
-  b: { duration: 0.43, ease: 'power4.inOut', lift: 0.25 },
-  r: { duration: 0.49, ease: 'power3.in', lift: 0.035 },
-  q: { duration: 0.34, ease: 'expo.inOut', lift: 0.52 },
-  k: { duration: 0.56, ease: 'sine.inOut', lift: 0.16 },
-} satisfies Record<PieceType, { duration: number; ease: string; lift: number }>;
-
 function glow(color: number, opacity: number) {
   return new THREE.MeshBasicMaterial({
     color, opacity, transparent: true, depthWrite: false, toneMapped: false,
@@ -61,38 +54,31 @@ function glow(color: number, opacity: number) {
 export class PieceAnimationController {
   private readonly movement = new Map<THREE.Group, gsap.core.Tween>();
   private readonly effects = new Map<THREE.Object3D, () => void>();
-  private readonly impacts = new Map<THREE.Group, gsap.core.Tween>();
 
   private readonly scene: THREE.Scene;
   private readonly cameraShake: (intensity: number) => void;
-  private readonly cameraZoomOut?: (factor: number) => void;
 
   constructor(
     scene: THREE.Scene,
-    cameraShake: (intensity: number) => void,
-    cameraZoomOut?: (factor: number) => void
+    cameraShake: (intensity: number) => void
   ) {
     this.scene = scene;
     this.cameraShake = cameraShake;
-    this.cameraZoomOut = cameraZoomOut;
   }
 
   isMoving(mesh: THREE.Group) {
-    return this.movement.has(mesh) || this.impacts.has(mesh);
+    return this.movement.has(mesh);
   }
 
   stop(mesh: THREE.Group) {
     this.movement.get(mesh)?.kill();
     this.movement.delete(mesh);
-    this.impacts.get(mesh)?.kill();
-    this.impacts.delete(mesh);
     mesh.rotation.set(0, 0, 0);
     mesh.scale.setScalar(1);
   }
 
   clear() {
     for (const mesh of this.movement.keys()) this.stop(mesh);
-    for (const mesh of this.impacts.keys()) this.stop(mesh);
     for (const dispose of this.effects.values()) dispose();
   }
 
@@ -147,7 +133,8 @@ export class PieceAnimationController {
     const curve = new THREE.CatmullRomCurve3(points);
     const geometry = new THREE.TubeGeometry(curve, segments, ribbon ? 0.13 : 0.035, 6, false);
     const trail = new THREE.Mesh(geometry, glow(color, 0.54));
-    const lengths = curve.getLengths(segments);
+    const lengths = [0];
+    for (let i = 1; i <= segments; i++) lengths.push(lengths[i - 1] + points[i].distanceTo(points[i - 1]));
     const total = lengths[segments];
     const indexAt = (time: number) => {
       const sample = THREE.MathUtils.clamp(time / duration, 0, 1) * segments;
@@ -180,200 +167,139 @@ export class PieceAnimationController {
     }, () => material.dispose());
   }
 
-  move({ mesh, type, faction, from, to, capture, castle, warp }: PieceMove) {
+  move({ mesh, type, faction, from, to, capture, castle, warp, fast }: PieceMove) {
     this.stop(mesh);
     const dx = to.x - from.x;
     const dz = to.z - from.z;
-    const color = COLORS[faction];
-
-    if (castle) {
-      // 3-Phase Synchronized 950ms Castling (O-O / O-O-O) without King/Rook collision
-      const castleDuration = 0.95;
-      const pool = getOrCreateVFXPool(this.scene);
-      const startRing = pool.acquireRing();
-      const endRing = pool.acquireRing();
-      if (startRing) {
-        (startRing.material as THREE.MeshBasicMaterial).color.setHex(color);
-        startRing.position.set(from.x, 0.04, from.z);
-        startRing.visible = true;
-      }
-      if (endRing) {
-        (endRing.material as THREE.MeshBasicMaterial).color.setHex(color);
-        endRing.position.set(to.x, 0.04, to.z);
-        endRing.visible = true;
-      }
-
-      if (type === 'k') {
-        this.cameraZoomOut?.(0.12);
-        this.royalAura(mesh, color, castleDuration);
-      }
-      if (type === 'r') {
-        this.motionTrail(
-          (t) => {
-            const p = Math.max(0, Math.min(1, (t - 0.21) / 0.58));
-            return new THREE.Vector3(
-              from.x + dx * p,
-              Math.sin(p * Math.PI) * 0.85 + 0.27,
-              from.z + dz * p
-            );
-          },
-          color,
-          false,
-          castleDuration
-        );
-      }
-
-      mesh.position.set(from.x, 0, from.z);
-      const progress = { t: 0 };
-      let settled = false;
-      let sliding = false;
-      const tween = gsap.to(progress, {
-        t: 1,
-        duration: castleDuration,
-        ease: 'none',
-        onUpdate: () => {
-          const t = progress.t;
-          if (t < 0.21) {
-            // Phase 1 (0-200ms): Square pulse preparation
-            const p1 = t / 0.21;
-            const pulse = 0.85 + Math.sin(p1 * Math.PI) * 0.35;
-            if (startRing) startRing.scale.setScalar(pulse);
-            if (endRing) endRing.scale.setScalar(pulse);
-          } else if (t <= 0.79) {
-            // Phase 2 (200-750ms): King glides at y=0; Rook arcs cleanly overhead at y=0.85
-            if (!sliding && type === 'k') {
-              sliding = true;
-              soundEngine.playCastlingSlide();
-            }
-            const p2 = (t - 0.21) / 0.58;
-            const eased = gsap.parseEase('power2.inOut')(p2);
-            const lift = type === 'r' ? Math.sin(p2 * Math.PI) * 0.85 : 0;
-            mesh.position.set(from.x + dx * eased, lift, from.z + dz * eased);
-            if (type === 'k' && Math.floor(p2 * 8) !== Math.floor((p2 - 0.02) * 8)) {
-              this.particles(mesh.position, faction, 'trail', 2);
-            }
-          } else {
-            // Phase 3 (750-950ms): Damped landing & camera restore
-            const p3 = (t - 0.79) / 0.21;
-            const bounce = Math.sin(p3 * Math.PI) * 0.04 * (1 - p3);
-            mesh.position.set(to.x, bounce, to.z);
-            if (!settled) {
-              settled = true;
-              if (type === 'k') {
-                this.cameraZoomOut?.(0);
-                soundEngine.playHeavyStoneLock();
-              }
-              this.cameraShake(0.035);
-            }
-          }
-        },
-        onComplete: () => {
-          this.movement.delete(mesh);
-          mesh.position.set(to.x, 0, to.z);
-          mesh.rotation.set(0, 0, 0);
-          mesh.scale.setScalar(1);
-          if (startRing) pool.releaseRing(startRing);
-          if (endRing) pool.releaseRing(endRing);
-        },
-      });
-      this.movement.set(mesh, tween);
-      return;
-    }
-
-    const profile = PROFILES[type];
-    const duration = castle ? PROFILES.k.duration : warp ? 0.48 : profile.duration;
-    const ease = gsap.parseEase(castle ? 'sine.inOut'
-      : faction === 'medieval' && (type === 'p' || type === 'r') ? 'power3.inOut'
-      : profile.ease);
-    const distance = Math.hypot(dx, dz) || 1;
-    const phaseShift = faction === 'future' && (Math.max(Math.abs(dx), Math.abs(dz)) >= 4 || type === 'n') && !warp;
-    const anticipation = type === 'p' ? 0.08 / duration : type === 'r' ? 0.12 : 0;
-    const pointAt = (t: number, target: THREE.Vector3) => {
-      const progress = Math.max(0, (t - anticipation) / (1 - anticipation));
-      const u = warp ? Number(t >= 0.48) : ease(progress);
-      const arc = 4 * progress * (1 - progress);
-      const lean = castle && type === 'r' ? Math.sin(Math.PI * u) * 0.36
-        : faction === 'alien' && !warp ? Math.sin(2 * Math.PI * progress) * arc * 0.10 : 0;
-      const lift = warp ? Math.sin(Math.PI * t) * 0.2
-        : type === 'n' ? arc * profile.lift : Math.sin(Math.PI * u) * profile.lift;
-      return target.set(from.x + dx * u + (dz / distance) * lean, lift, from.z + dz * u - (dx / distance) * lean);
+    const length = Math.hypot(dx, dz) || 1;
+    const acrossX = dz / length;
+    const acrossZ = -dx / length;
+    const choreography = getBoardChoreography(faction, type);
+    const { color, effect } = choreography;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    const duration = reduced ? 0.12 : (castle ? 0.94 : warp ? 0.48 : choreography.duration) * (fast ? 0.39 : 1);
+    const settle = () => {
+      mesh.position.set(to.x, 0, to.z);
+      mesh.rotation.set(0, 0, 0);
+      mesh.scale.setScalar(1);
     };
 
-    const trailPoint = new THREE.Vector3();
+    const poseAt = (t: number) => {
+      if (reduced) return { along: t, lift: 0, drift: 0, pitch: 0, roll: 0, yaw: 0, stretch: 0 };
+      if (castle) {
+        const step = THREE.MathUtils.smoothstep(t, 0.10, 0.86);
+        const phase = type === 'r' ? Math.sin(Math.PI * step) : 0;
+        return { along: step, lift: 1.43 * phase, drift: 0.14 * phase, pitch: 0, roll: 0, yaw: 0, stretch: 0 };
+      }
+      if (warp) {
+        return { along: Number(t >= 0.48), lift: 0.20 * Math.sin(t * Math.PI), drift: 0, pitch: 0, roll: 0, yaw: 0, stretch: 0 };
+      }
+      return sampleBoardPose(choreography, t, capture);
+    };
+
+    const positionAt = (t: number, target: THREE.Vector3) => {
+      const { along, lift, drift } = poseAt(t);
+      return target.set(from.x + dx * along + acrossX * drift, lift, from.z + dz * along + acrossZ * drift);
+    };
+
     mesh.position.set(from.x, 0, from.z);
-    if (type === 'b' || type === 'q' || castle && type === 'r') {
-      this.motionTrail((t) => pointAt(t, new THREE.Vector3()).setY(pointAt(t, trailPoint).y + 0.27), color, type === 'q', duration);
-    }
-    if (type === 'k') this.royalAura(mesh, color, duration);
-    if (warp) {
-      this.portal(from, color, false);
-      this.portal(to, color, true);
+    if (!reduced) {
+      if (castle) {
+        this.shockwaveRing(from, color, 0.40);
+        this.shockwaveRing(to, color, 0.54, duration * 0.75);
+        if (type === 'k') {
+          this.royalAura(mesh, color, duration);
+          soundEngine.playCastlingSlide();
+        }
+      } else if (!warp) {
+        const track = (side = 0, height = 0.32) => (t: number) => {
+          const p = positionAt(t, new THREE.Vector3());
+          return p.set(p.x + acrossX * side, p.y + height, p.z + acrossZ * side);
+        };
+        switch (effect) {
+          case 'beam': this.motionTrail(track(), color, false, duration); break;
+          case 'jets':
+            this.motionTrail(track(-0.19, 0.12), color, false, duration);
+            this.motionTrail(track(0.19, 0.12), color, false, duration);
+            break;
+          case 'sweep':
+          case 'ribbon': this.motionTrail(track(0, 0.42), color, true, duration); break;
+          case 'wake': this.motionTrail(track(0, 0.03), color, true, duration); break;
+          case 'gates':
+            this.shockwaveRing(from, color, 0.47);
+            break;
+          case 'hex':
+          case 'march':
+          case 'pulse':
+            this.royalAura(mesh, color, duration, effect === 'hex' ? 6 : effect === 'pulse' ? 12 : 48);
+            break;
+          case 'orbit':
+          case 'swarm': this.orbitMotes(mesh, color, duration, effect === 'orbit' ? 2 : 3); break;
+        }
+      }
     }
 
     const progress = { t: 0 };
-    let lastSample = -1;
-    let strike = false;
+    let lastBeat = 0;
     const tween = gsap.to(progress, {
       t: 1, duration, ease: 'none',
       onUpdate: () => {
         const t = progress.t;
-        const movement = Math.max(0, (t - anticipation) / (1 - anticipation));
-        const lean = Math.sin(Math.PI * movement);
-        pointAt(t, mesh.position);
-        if (type === 'r' && !castle) mesh.position.y += Math.sin(t * 72) * lean ** 2 * 0.012;
-        mesh.rotation.x = type === 'n' ? -Math.sin(2 * Math.PI * movement) * (movement < 0.5 ? 0.384 : 0.314) : (dz / distance) * lean * 0.22;
-        mesh.rotation.z = type === 'b' ? -0.279 * lean * (dx < 0 ? -1 : 1) : -(dx / distance) * lean * 0.22;
-        mesh.rotation.y = type === 'n' && capture && !warp ? 2 * Math.PI * movement : 0;
-        if (faction === 'medieval' && type !== 'n' && !warp) {
-          const thrust = lean ** 2 * 0.13;
-          mesh.rotation.x += (dz / distance) * thrust;
-          mesh.rotation.z -= (dx / distance) * thrust;
-        }
-        if (faction === 'alien') {
-          mesh.rotation.y += Math.sin(2 * Math.PI * movement) * 0.32 * lean;
-          mesh.rotation.z += Math.sin(4 * Math.PI * movement) * 0.14 * lean;
-        }
-        if (warp) {
-          const scale = Math.max(0.025, Math.abs(t - 0.48) / (t < 0.48 ? 0.48 : 0.52));
-          mesh.scale.set(scale, 1 + (1 - scale) * 0.35, scale);
-        } else {
-          const squash = type === 'p' && t < anticipation ? Math.sin(Math.PI * t / anticipation) * 0.12 : 0;
-          mesh.scale.set(1 + squash * 0.45, 1 - squash, 1 + squash * 0.45);
-        }
-
-        const sample = Math.floor(t * 10);
-        if (sample !== lastSample && t > 0.06 && t < 0.96) {
-          lastSample = sample;
-          if ((type === 'q' || phaseShift) && sample % 2 === 0) this.afterimage(mesh, color, 0.24);
-          if (faction === 'alien') this.particles(mesh.position, faction, 'trail', 2);
-          if (phaseShift) this.particles(mesh.position, faction, 'trail', 2);
-        }
-        if (capture && faction === 'medieval' && !strike && t >= 0.83) {
-          strike = true;
-          this.cameraShake(0.07);
-          this.particles(new THREE.Vector3(to.x, 0.30, to.z), faction, 'impact', 14, Math.atan2(dz, dx));
-        }
+        const { pitch, roll, yaw, stretch } = poseAt(t);
+        positionAt(t, mesh.position);
+        mesh.rotation.set(-acrossX * pitch + acrossZ * roll, yaw, -acrossZ * pitch - acrossX * roll);
+        const warpScale = warp && !reduced ? Math.max(0.035, Math.abs(t - 0.48) / (t < 0.48 ? 0.48 : 0.52)) : 1;
+        mesh.scale.set(warpScale * (1 - stretch * 0.45), 1 + stretch + (1 - warpScale) * 0.23, warpScale * (1 - stretch * 0.45));
+        if (reduced || castle || warp) return;
+        const beat = Math.min(3, Math.floor(t * 4));
+        if (beat <= lastBeat) return;
+        lastBeat = beat;
+        if (effect === 'echo' || effect === 'ribbon') this.afterimage(mesh, color, 0.17);
+        if (effect === 'embers' || effect === 'spores') this.particles(mesh.position, faction, 'trail', 4);
+        if (effect === 'step' && beat === 2) this.particles(mesh.position, faction, 'trail', 3);
       },
       onComplete: () => {
         this.movement.delete(mesh);
-        mesh.position.set(to.x, 0, to.z);
-        mesh.rotation.set(0, 0, 0);
-        mesh.scale.setScalar(1);
-        if (type === 'n' && !warp) {
-          this.shockwaveRing(to, color, 1.05);
-          this.cameraShake(0.055);
+        settle();
+        if (reduced) return;
+        if (castle && type === 'k') soundEngine.playHeavyStoneLock();
+        if (effect === 'gates' || effect === 'landing' || effect === 'ripple') {
+          this.shockwaveRing(to, color, effect === 'landing' ? 0.86 : 0.61);
+          this.cameraShake(effect === 'landing' ? 0.035 : 0.015);
         }
-        if (type === 'r' && !castle) {
-          this.cameraShake(0.13);
-          this.particles(new THREE.Vector3(to.x, 0.09, to.z), faction, 'impact', 18);
+        if (effect === 'quake' || effect === 'jets') {
+          this.cameraShake(effect === 'quake' ? 0.065 : 0.025);
+          this.particles(new THREE.Vector3(to.x, 0.10, to.z), faction, 'impact', 10);
         }
       },
     });
     this.movement.set(mesh, tween);
+    if (warp) return duration * 0.48;
+    if (reduced) return duration * 0.7;
+    for (let frame = 1; frame <= 30; frame++) {
+      if (poseAt(frame / 30).along >= 0.88) return duration * frame / 30;
+    }
+    return duration;
   }
 
-  capture(victim: THREE.Group, at: BoardPoint, faction: FactionId, direction?: number, movingType?: PieceType) {
-    const delay = movingType ? PROFILES[movingType].duration * 0.83 : 0;
+  private orbitMotes(mesh: THREE.Group, color: number, duration: number, count: number) {
+    const group = new THREE.Group();
+    const geometry = new THREE.OctahedronGeometry(0.067);
+    const material = glow(color, 0.70);
+    const motes = Array.from({ length: count }, () => new THREE.Mesh(geometry, material));
+    group.add(...motes);
+    this.effect(group, duration, (t) => {
+      group.position.copy(mesh.position);
+      material.opacity = 0.82 * Math.sin(Math.PI * t);
+      motes.forEach((mote, i) => {
+        const angle = t * Math.PI * 4 + i * Math.PI * 2 / count;
+        mote.position.set(0.44 * Math.cos(angle), 0.51 + 0.26 * Math.sin(angle + t * 3), 0.44 * Math.sin(angle));
+        mote.rotation.set(t * 5, angle, 0);
+      });
+    }, () => { geometry.dispose(); material.dispose(); });
+  }
+
+  capture(victim: THREE.Group, at: BoardPoint, faction: FactionId, direction?: number, delay = 0) {
     const angle = direction ?? 0;
     victim.position.set(at.x, 0, at.z);
     this.scene.add(victim);
@@ -393,24 +319,31 @@ export class PieceAnimationController {
     this.shockwaveRing(at, COLORS[faction], faction === 'medieval' ? 1.1 : 0.76, delay);
   }
 
-  knockback(mesh: THREE.Group, angle: number, distance: number) {
-    if (this.isMoving(mesh)) return;
-    const progress = { t: 0 };
-    const origin = mesh.position.clone();
-    const tween = gsap.to(progress, {
-      t: 1, duration: 0.27, ease: 'power2.out',
-      onUpdate: () => {
-        const push = Math.sin(Math.PI * progress.t) * distance;
-        mesh.position.set(origin.x + Math.cos(angle) * push, origin.y, origin.z + Math.sin(angle) * push);
-        mesh.rotation.z = -push * Math.cos(angle);
-      },
-      onComplete: () => {
-        this.impacts.delete(mesh);
-        mesh.position.copy(origin);
-        mesh.rotation.z = 0;
-      },
-    });
-    this.impacts.set(mesh, tween);
+  finishingImpact(faction: FactionId, type: PieceType, from: BoardPoint, to: BoardPoint) {
+    const { color, effect } = getBoardChoreography(faction, type);
+    const heading = Math.atan2(to.z - from.z, to.x - from.x);
+    switch (effect) {
+      case 'echo': this.holographicScanner(to, color); break;
+      case 'gates': this.portal(from, color, false); this.portal(to, color, true); break;
+      case 'beam': this.beam(from, to, color, false); break;
+      case 'jets': this.empToroidalWave(to, color); break;
+      case 'ribbon': this.singularity(to, color, []); break;
+      case 'hex': this.geodesicAegisDome(to, color); break;
+      case 'step': this.radiantSlash(to, color, [to]); break;
+      case 'landing': this.shockwaveRing(to, color, 1.05); break;
+      case 'embers': this.particles(new THREE.Vector3(to.x, 0.25, to.z), faction, 'impact', 14, heading); break;
+      case 'quake': this.shockwaveRing(to, color, 0.64); this.shockwaveRing(to, color, 1.24, 0.16); break;
+      case 'sweep': this.radiantSlash(from, color, [to]); break;
+      case 'march': this.risingPillars(to, color); break;
+      case 'spores': this.shockwaveRing(to, color, 0.72); break;
+      case 'ripple': this.shockwaveRing(from, color, 0.48); this.chitinSpinesRing(to, color); break;
+      case 'orbit': this.synapticArc(from, to, color); break;
+      case 'wake': this.chitinSpinesRing(to, color); break;
+      case 'swarm': this.acidSwarmProjectiles(from, [to], color); break;
+      case 'pulse': this.hiveNeuralVeins(from, [to], color); this.shockwaveRing(to, color, 0.91); break;
+      case 'none': this.shockwaveRing(to, color, 0.61); break;
+    }
+    this.particles(new THREE.Vector3(to.x, 0.54, to.z), faction, 'capture', 18, heading);
   }
 
   private particles(
@@ -465,11 +398,11 @@ export class PieceAnimationController {
     }, delay);
   }
 
-  private royalAura(mesh: THREE.Group, color: number, duration: number) {
+  private royalAura(mesh: THREE.Group, color: number, duration: number, sides = 48) {
     const aura = new THREE.Group();
     const light = new THREE.PointLight(color, 2.8, 2.65);
     light.position.y = 0.46;
-    const geometry = new THREE.RingGeometry(0.28, 0.36, 48);
+    const geometry = new THREE.RingGeometry(0.28, 0.36, sides);
     const material = glow(color, 0.55);
     const seal = new THREE.Mesh(geometry, material);
     seal.rotation.x = -Math.PI / 2;

@@ -28,7 +28,8 @@ const ROLE_TARGET_HEIGHT: Record<PieceType, number> = {
 };
 
 export function getModelGlbUrl(faction: FactionId, pieceType: PieceType): string {
-  return publicAsset(`/assets/models/${faction}_${PIECE_NAME_MAP[pieceType]}.glb`);
+  const path = publicAsset(`/assets/models/${faction}_${PIECE_NAME_MAP[pieceType]}.glb`);
+  return faction === 'classic' ? path : `${path}?sculpt=2`;
 }
 
 const availabilityCache = new Map<string, Promise<boolean>>();
@@ -58,131 +59,26 @@ export function createDualPbrMaterial(
 ): THREE.MeshPhysicalMaterial {
   const maps = getFactionPbrMaps(faction);
 
-  // High-albedo luminous White vs Deep Obsidian-Carbon Black with subtle faction edge
-  if (color === 'w') {
-    if (faction === 'classic') {
-      return new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color('#F4F1EA'),
-        metalness: 0.22,
-        roughness: 0.34,
-        clearcoat: 0.45,
-        clearcoatRoughness: 0.22,
-        bumpMap: maps?.bumpMap ?? null,
-        bumpScale: 0.008,
-        roughnessMap: maps?.roughnessMap ?? null,
-        emissive: new THREE.Color('#000000'),
-        emissiveIntensity: 0,
-        envMapIntensity: 0.92,
-      });
-    }
-    if (faction === 'medieval') {
-      return new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color('#F4F1EA'),
-        metalness: 0.28,
-        roughness: 0.34,
-        clearcoat: 0.45,
-        clearcoatRoughness: 0.22,
-        bumpMap: maps?.bumpMap ?? null,
-        bumpScale: 0.012,
-        roughnessMap: maps?.roughnessMap ?? null,
-        emissive: new THREE.Color('#000000'),
-        emissiveIntensity: 0,
-        envMapIntensity: 0.92,
-      });
-    }
-    if (faction === 'alien') {
-      return new THREE.MeshPhysicalMaterial({
-        color: new THREE.Color('#F4F1EA'),
-        metalness: 0.28,
-        roughness: 0.32,
-        clearcoat: 0.55,
-        clearcoatRoughness: 0.18,
-        iridescence: 0.32,
-        iridescenceIOR: 1.32,
-        bumpMap: maps?.bumpMap ?? null,
-        bumpScale: 0.012,
-        roughnessMap: maps?.roughnessMap ?? null,
-        emissive: new THREE.Color('#000000'),
-        emissiveIntensity: 0,
-        envMapIntensity: 0.92,
-      });
-    }
-    return new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color('#F4F1EA'),
-      metalness: 0.28,
-      roughness: 0.34,
-      clearcoat: 0.45,
-      clearcoatRoughness: 0.22,
-      map: maps?.map ?? null,
-      bumpMap: maps?.bumpMap ?? null,
-      bumpScale: 0.01,
-      roughnessMap: maps?.roughnessMap ?? null,
-      emissive: new THREE.Color('#000000'),
-      emissiveIntensity: 0,
-      envMapIntensity: 0.92,
-    });
-  }
-
-  // Black Army: Deep Obsidian-Carbon Steel (#0b1120) with subtle faction emissive edge
-  if (faction === 'classic') {
-    return new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color('#121417'),
-      metalness: 0.65,
-      roughness: 0.22,
-      clearcoat: 0.85,
-      clearcoatRoughness: 0.12,
-      bumpMap: maps?.bumpMap ?? null,
-      bumpScale: 0.008,
-      roughnessMap: maps?.roughnessMap ?? null,
-      emissive: new THREE.Color('#1e293b'),
-      emissiveIntensity: 0.2,
-      envMapIntensity: 1.5,
-    });
-  }
-  if (faction === 'medieval') {
-    return new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color('#121417'),
-      metalness: 0.65,
-      roughness: 0.22,
-      clearcoat: 0.85,
-      clearcoatRoughness: 0.12,
-      bumpMap: maps?.bumpMap ?? null,
-      bumpScale: 0.014,
-      roughnessMap: maps?.roughnessMap ?? null,
-      emissive: new THREE.Color('#9a3412'),
-      emissiveIntensity: overpowered ? 0.35 : 0.24,
-      envMapIntensity: 1.5,
-    });
-  }
-  if (faction === 'alien') {
-    return new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color('#121417'),
-      metalness: 0.65,
-      roughness: 0.2,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.08,
-      iridescence: 0.65,
-      iridescenceIOR: 1.4,
-      bumpMap: maps?.bumpMap ?? null,
-      bumpScale: 0.014,
-      roughnessMap: maps?.roughnessMap ?? null,
-      emissive: new THREE.Color('#581c87'),
-      emissiveIntensity: overpowered ? 0.38 : 0.25,
-      envMapIntensity: 1.5,
-    });
-  }
+  const body = {
+    classic: ['#f4f1e6', '#27282d', 0.16, 0.33],
+    future: ['#e3edf0', '#27343b', 0.36, 0.31],
+    medieval: ['#efdfc5', '#3e3531', 0.16, 0.46],
+    alien: ['#dbe4d2', '#273b36', 0.22, 0.36],
+  } as const;
+  const [light, dark, metalness, roughness] = body[faction];
   return new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color('#121417'),
-    metalness: 0.65,
-    roughness: 0.22,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.12,
+    color: color === 'w' ? light : dark,
+    metalness,
+    roughness,
+    clearcoat: faction === 'alien' ? 0.56 : 0.24,
+    clearcoatRoughness: 0.29,
+    iridescence: faction === 'alien' ? 0.32 : 0,
+    iridescenceIOR: 1.38,
     bumpMap: maps?.bumpMap ?? null,
-    bumpScale: 0.012,
-    roughnessMap: maps?.roughnessMap ?? null,
-    emissive: new THREE.Color('#0e7490'),
-    emissiveIntensity: overpowered ? 0.35 : 0.22,
-    envMapIntensity: 1.5,
+    bumpScale: faction === 'medieval' ? 0.008 : 0.004,
+    emissive: color === 'b' ? dark : '#000000',
+    emissiveIntensity: color === 'b' ? (overpowered ? 0.27 : 0.14) : 0,
+    envMapIntensity: 0.94,
   });
 }
 
@@ -214,31 +110,11 @@ export function normalizeGlbScene(
         sharedGeometry.add(m.geometry);
         if (!m.geometry.hasAttribute('normal')) m.geometry.computeVertexNormals();
       }
-      if (faction === 'classic') {
-        m.material = bodyMat;
+      const original = m.material as THREE.MeshStandardMaterial;
+      if (faction !== 'classic' && (original.name === `${faction}_trim` || original.name === `${faction}_inset`)) {
+        m.material = original.clone();
       } else {
-        const existing = m.material as THREE.MeshStandardMaterial | undefined;
-        const isEmissiveDetail =
-          existing &&
-          existing.emissive &&
-          (existing.emissive.r > 0.05 ||
-            existing.emissive.g > 0.05 ||
-            existing.emissive.b > 0.05);
-        const isGoldTrim =
-          existing &&
-          existing.color &&
-          existing.metalness > 0.9 &&
-          existing.color.r > 0.7 &&
-          existing.color.g > 0.4;
-
-        if (isEmissiveDetail && existing) {
-          const detail = existing.clone();
-          detail.toneMapped = true;
-          detail.emissiveIntensity = Math.min(0.76, Math.max(existing.emissiveIntensity, 0.30));
-          m.material = detail;
-        } else {
-          m.material = isGoldTrim ? existing.clone() : bodyMat;
-        }
+        m.material = bodyMat;
       }
     }
   });

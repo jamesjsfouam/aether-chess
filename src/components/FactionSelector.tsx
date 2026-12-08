@@ -204,7 +204,7 @@ export function FactionSelector(props: Props) {
 
       {/* Left Fixed Rail (280px in Hub; Figma Brand Book A-C / v1.1, z-30 always visible) */}
       <aside
-        className={`pointer-events-auto relative z-30 flex h-full flex-col border-r border-[#2A2F3A] bg-[#121417]/96 backdrop-blur-md transition-all duration-300 ${
+        className={`studio-navigation pointer-events-auto relative z-30 flex h-full flex-col border-r border-[#2A2F3A] bg-[#121417]/96 backdrop-blur-md transition-all duration-300 ${
           section === 'hub' ? 'w-full sm:w-[280px]' : 'w-full sm:w-[340px]'
         }`}
       >
@@ -272,7 +272,7 @@ export function FactionSelector(props: Props) {
         {/* Scrollable Navigation / Sub-Panel */}
         <div className="min-h-0 flex-1 overflow-y-auto px-3.5 py-3">
           {section === 'hub' ? (
-            <nav aria-label="Modos de juego" className="flex flex-col gap-2">
+            <nav aria-label="Modos de juego" className="studio-navigation-list flex flex-col gap-2">
               {cards.map(({ title, subtitle, icon: Icon, accent, select }) => (
                 <button
                   key={title}
@@ -477,22 +477,11 @@ export function FactionSelector(props: Props) {
               <div className="flex h-8 items-center justify-center rounded-[2px] border border-[#2A2F3A] bg-[#121417] px-2 font-mono text-[11px] tabular-nums text-[#94A3B8]">
                 CLASIFICATORIA · {tcMeta.label.toUpperCase()}
               </div>
-              <div className="flex items-center justify-between pt-1 font-mono text-[10px] text-[#94A3B8]">
-                <span>A-C / v1.1 · Escritorio</span>
-                <span>Escritorio</span>
-              </div>
+
             </div>
           )}
         </footer>
       </aside>
-
-      {/* Top-Right Profile Plate (Figma 06 · Lobby / v1.1 — z-20, never clipped) */}
-      <div className="pointer-events-auto fixed top-5 right-6 z-20 flex items-center gap-3 rounded-[2px] border border-[#2A2F3A] bg-[#121417]/96 px-3.5 py-2 whitespace-nowrap">
-        <ACEmblemIcon className="h-5 w-5 shrink-0 text-[#F4F1EA]" />
-        <span className="font-mono text-xs tabular-nums text-[#F4F1EA]">
-          ALBA_ROOK / 1816
-        </span>
-      </div>
 
       {/* Bottom-Right Official 3 Faction Plates over Live 3D Diorama */}
       {section === 'hub' && (

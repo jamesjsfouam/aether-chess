@@ -10,6 +10,7 @@ import {
 import { AtmosphericBackdrop } from './components/AtmosphericBackdrop';
 import { ChessBoard } from './components/ChessBoard';
 import { ChessBoard3D } from './components/ChessBoard3D';
+import { BoardMotionPreview } from './components/BoardMotionPreview';
 import { GrandmasterAnalysisModal } from './components/GrandmasterAnalysisModal';
 import { MasteryModal } from './components/MasteryModal';
 import { PuzzleModal } from './components/PuzzleModal';
@@ -172,24 +173,10 @@ export function App() {
   const [showBossPhase2Banner, setShowBossPhase2Banner] = useState(false);
   const [checkmateModalReady, setCheckmateModalReady] = useState(false);
   const [gamePhase, setGamePhase] = useState<'playing' | 'checkmate_cinematic' | 'post_game'>('playing');
-  const [previewCinematic, setPreviewCinematic] = useState<{
-    attackerFaction: FactionId;
-    attackerPiece: PieceType;
-    returnToSetup?: boolean;
+  const [finisherPreview, setFinisherPreview] = useState<{
+    family: Exclude<FactionId, 'classic'>;
+    type: PieceType;
   } | null>(null);
-  const previewCheckmateMeta = useMemo(
-    () =>
-      previewCinematic
-        ? {
-            deliveringPiece: previewCinematic.attackerPiece,
-            deliveringSquare: { row: 1, col: 4 },
-            defeatedKingSquare: { row: 0, col: 4 },
-            faction: previewCinematic.attackerFaction,
-            overpowered: false,
-          }
-        : null,
-    [previewCinematic]
-  );
   const handledMateSessionRef = useRef<string | null>(null);
   const [settings, setSettings] = useState<UserSettings>(() => loadSettings());
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -370,10 +357,8 @@ export function App() {
 
   useEffect(() => {
     if (!isGameOver || isReplayingHighlights) {
-      if (!previewCinematic) {
-        setGamePhase('playing');
-        setCheckmateModalReady(false);
-      }
+      setGamePhase('playing');
+      setCheckmateModalReady(false);
       return;
     }
     if (gameState.status !== 'checkmate') {
@@ -387,19 +372,9 @@ export function App() {
       setCheckmateModalReady(false);
       setGamePhase('checkmate_cinematic');
     }
-  }, [isGameOver, gameState.status, gameState.boardHistory.length, isReplayingHighlights, previewCinematic]);
+  }, [isGameOver, gameState.status, gameState.boardHistory.length, isReplayingHighlights]);
 
   const handleCheckmateCinematicComplete = useCallback(() => {
-    if (previewCinematic) {
-      const shouldReturn = Boolean(previewCinematic.returnToSetup);
-      setPreviewCinematic(null);
-      if (shouldReturn) {
-        setInSetup(true);
-        setIsFinisherGalleryOpen(true);
-      }
-      setGamePhase(isGameOver ? 'post_game' : 'playing');
-      return;
-    }
     if (gameState.status === 'checkmate') {
       soundEngine.playCheckmate(
         gameState.winner === 'w',
@@ -409,7 +384,7 @@ export function App() {
     }
     setGamePhase('post_game');
     setCheckmateModalReady(true);
-  }, [previewCinematic, isGameOver, gameState.status, gameState.winner, gameState.checkmateMeta]);
+  }, [gameState.status, gameState.winner, gameState.checkmateMeta]);
 
   // Record Campaign floor completion / defeat stats once per match session
   useEffect(() => {
@@ -858,8 +833,10 @@ export function App() {
         const chosenMove = result.bestMove;
 
         // Ensure player's move & unit animation finish cleanly before AI responds
-        const minPacingMs =
-          settings.animationSpeed === 'fast' ? 280 : 720;
+        const justCastled = stateAfterWhite.moveHistory.at(-1)?.kind === 'castle';
+        const minPacingMs = justCastled
+          ? (settings.animationSpeed === 'fast' ? 390 : 970)
+          : (settings.animationSpeed === 'fast' ? 280 : 720);
         const elapsedSinceMove = performance.now() - turnStartMs;
         if (elapsedSinceMove < minPacingMs) {
           await new Promise((r) => window.setTimeout(r, minPacingMs - elapsedSinceMove));
@@ -963,7 +940,7 @@ export function App() {
     setPremoveSource(null);
     setShowBossPhase2Banner(false);
     handledMateSessionRef.current = null;
-    setPreviewCinematic(null);
+    setFinisherPreview(null);
     setGamePhase('playing');
     setCheckmateModalReady(false);
 
@@ -1080,7 +1057,7 @@ export function App() {
     setPremoveSource(null);
     setShowBossPhase2Banner(false);
     handledMateSessionRef.current = null;
-    setPreviewCinematic(null);
+    setFinisherPreview(null);
     setGamePhase('playing');
     setCheckmateModalReady(false);
 
@@ -1578,6 +1555,20 @@ export function App() {
     );
   }
 
+  if (finisherPreview) {
+    return (
+      <BoardMotionPreview
+        initialFamily={finisherPreview.family}
+        initialRole={finisherPreview.type}
+        startWithFinisher
+        onBack={() => {
+          setFinisherPreview(null);
+          setIsFinisherGalleryOpen(true);
+        }}
+      />
+    );
+  }
+
   if (inSetup) {
     return (
       <>
@@ -1626,23 +1617,8 @@ export function App() {
             onTriggerTotemPhase2={() => setShowBossPhase2Banner(true)}
             onTriggerCheckmateCinematic={(f, pt) => {
               setIsFinisherGalleryOpen(false);
-              setInSetup(false);
-              setViewMode('3d');
-              setPreviewCinematic({ attackerFaction: f, attackerPiece: pt, returnToSetup: true });
-              setGamePhase('checkmate_cinematic');
+              setFinisherPreview({ family: f, type: pt });
             }}
-          />
-        )}
-        {gamePhase === 'checkmate_cinematic' && (
-          <CheckmateExecutionPlayer
-            fullscreen
-            faction={previewCinematic?.attackerFaction ?? primaryFaction}
-            pieceType={previewCinematic?.attackerPiece ?? 'q'}
-            defenderFaction="classic"
-            attackerColor="w"
-            allowSkip={Boolean(previewCinematic)}
-            muted={settings.sfxMuted}
-            onComplete={handleCheckmateCinematicComplete}
           />
         )}
         {showBossPhase2Banner && (
@@ -1741,13 +1717,13 @@ export function App() {
             arenaEnv={activeArena}
             cameraPreset={cameraPreset}
             graphicsQuality={settings.graphicsQuality}
+            animationSpeed={settings.animationSpeed}
             enableScreenShake={settings.enableScreenShake}
             colorblindMode={settings.colorblindMode}
             resetCameraSignal={resetCameraSignal}
             campaignFlyInSignal={campaignFlyInSignal}
             onWebGLUnavailable={handleWebGLUnavailable}
             checkmateCinematicActive={gamePhase === 'checkmate_cinematic'}
-            previewCheckmateMeta={previewCheckmateMeta}
             onCheckmateCinematicComplete={handleCheckmateCinematicComplete}
             flipped={flipped}
             isViewingHistory={isViewingHistory}
@@ -1934,9 +1910,7 @@ export function App() {
           onTriggerTotemPhase2={() => setShowBossPhase2Banner(true)}
           onTriggerCheckmateCinematic={(f, pt) => {
             setIsFinisherGalleryOpen(false);
-            setViewMode('3d');
-            setPreviewCinematic({ attackerFaction: f, attackerPiece: pt, returnToSetup: false });
-            setGamePhase('checkmate_cinematic');
+            setFinisherPreview({ family: f, type: pt });
           }}
         />
       )}
@@ -1946,22 +1920,20 @@ export function App() {
           fullscreen
           hudOnly={viewMode !== '2d'}
           faction={
-            previewCinematic?.attackerFaction ??
             gameState.checkmateMeta?.faction ??
             (gameState.winner === 'b' ? opponentActualFaction : primaryFaction)
           }
           pieceType={
-            previewCinematic?.attackerPiece ??
             gameState.checkmateMeta?.deliveringPiece ??
             'q'
           }
           defenderFaction={
-            (previewCinematic ? 'w' : gameState.winner ?? 'w') === 'w'
+            (gameState.winner ?? 'w') === 'w'
               ? opponentActualFaction
               : primaryFaction
           }
-          attackerColor={previewCinematic ? 'w' : gameState.winner ?? 'w'}
-          allowSkip={Boolean(previewCinematic)}
+          attackerColor={gameState.winner ?? 'w'}
+          allowSkip={false}
           muted={settings.sfxMuted}
             onComplete={handleCheckmateCinematicComplete}
         />
